@@ -82,7 +82,7 @@ fun ReferencesScreen(refs: TabData, onRefresh: () -> Unit, onNew: () -> Unit) {
             if (refs.loaded && rows.isEmpty() && refs.error == null) {
                 item { EmptyState("No references yet", "Saw something good? Share the link, or upload the image or video.", "Share a reference", onNew) }
             }
-            items(rows, key = { it.id.ifBlank { "row${it.rowNumber}" } }) { row ->
+            items(rows, key = { it.id.ifBlank { "row${it.index}" } }) { row ->
                 val files = row["Drive Files"].lines().filter { it.isNotBlank() }
                 val link = row["Link"].ifBlank { files.firstOrNull().orEmpty() }
                 RecordCard(

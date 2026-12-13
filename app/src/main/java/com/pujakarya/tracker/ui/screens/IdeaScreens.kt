@@ -82,7 +82,7 @@ fun IdeasScreen(ideas: TabData, quota: Quota?, onRefresh: () -> Unit, onNew: () 
             if (ideas.loaded && rows.isEmpty() && ideas.error == null) {
                 item { EmptyState("No ideas yet", "Every program starts as a rough thought. Share yours.", "Pitch an idea", onNew) }
             }
-            items(rows, key = { it.id.ifBlank { "row${it.rowNumber}" } }) { row ->
+            items(rows, key = { it.id.ifBlank { "row${it.index}" } }) { row ->
                 val extra = listOf(row["Event Date"], row["Location"]).filter { it.isNotBlank() }.joinToString(" · ")
                 RecordCard(
                     title = row["Title"],

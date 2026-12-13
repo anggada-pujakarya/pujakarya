@@ -83,7 +83,7 @@ fun ContentListScreen(
             if (content.loaded && rows.isEmpty() && content.error == null) {
                 item { EmptyState("Nothing logged yet", "When a piece goes live, log it here so it becomes part of the company record.", "Log content", onNew) }
             }
-            items(rows, key = { it.id.ifBlank { "row${it.rowNumber}" } }) { row ->
+            items(rows, key = { it.id.ifBlank { "row${it.index}" } }) { row ->
                 val p = latest[row.id]
                 RecordCard(
                     title = row["Title"],

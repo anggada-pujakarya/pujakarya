@@ -141,7 +141,7 @@ fun TrendsScreen(trends: TabData, onRefresh: () -> Unit, onNew: () -> Unit) {
             if (trends.loaded && ofDay.isEmpty() && trends.error == null) {
                 item { EmptyState("Quiet day", "No trends were logged for this date.", if (date == LocalDate.now()) "Log a trend" else null, onNew) }
             }
-            items(ofDay, key = { it.id.ifBlank { "row${it.rowNumber}" } }) { t ->
+            items(ofDay, key = { it.id.ifBlank { "row${it.index}" } }) { t ->
                 RecordCard(
                     title = t["Topic"],
                     meta = listOf(t["Platform"], t.by).filter { it.isNotBlank() }.joinToString(" · "),
