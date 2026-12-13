@@ -1,5 +1,6 @@
 package com.pujakarya.tracker.ui.screens
 
+import com.pujakarya.tracker.ui.t
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,7 +24,10 @@ import androidx.compose.ui.unit.dp
 import com.pujakarya.tracker.BuildConfig
 import com.pujakarya.tracker.data.User
 import com.pujakarya.tracker.ui.UpdateState
+import com.pujakarya.tracker.ui.components.BackgroundReminderCard
 import com.pujakarya.tracker.ui.components.Field
+import com.pujakarya.tracker.ui.components.LanguageToggle
+import com.pujakarya.tracker.ui.components.TextSizeControl
 import com.pujakarya.tracker.ui.components.SectionLabel
 
 /** Backend URL editor, also reachable from the sign-in screen before anyone is signed in. */
@@ -34,10 +38,10 @@ fun ConnectionSection(backendUrl: String, onSave: (String) -> Unit, onReset: () 
     Hint("The PUJAKARYA backend (Google Apps Script) URL, ending in /exec. Release builds already include it, so most people never need to change this.")
     Field("Backend URL", url, { url = it }, keyboard = KeyboardType.Uri, placeholder = "https://script.google.com/macros/s/…/exec")
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-        Button(onClick = { onSave(url) }, modifier = Modifier.weight(1f)) { Text("Save") }
-        OutlinedButton(onClick = onTest, modifier = Modifier.weight(1f)) { Text("Test") }
+        Button(onClick = { onSave(url) }, modifier = Modifier.weight(1f)) { Text(t("Save")) }
+        OutlinedButton(onClick = onTest, modifier = Modifier.weight(1f)) { Text(t("Test")) }
     }
-    if (BuildConfig.DEFAULT_BACKEND_URL.isNotBlank()) TextButton(onClick = onReset) { Text("Use the built-in URL") }
+    if (BuildConfig.DEFAULT_BACKEND_URL.isNotBlank()) TextButton(onClick = onReset) { Text(t("Use the built-in URL")) }
 }
 
 @Composable
@@ -50,6 +54,9 @@ fun SettingsScreen(
     user: User,
     backendUrl: String,
     update: UpdateState,
+    textScale: Float,
+    onLanguage: (String) -> Unit,
+    onTextScale: (Float) -> Unit,
     onBack: () -> Unit,
     onChangePassword: () -> Unit,
     onOpenTeam: () -> Unit,
@@ -69,28 +76,38 @@ fun SettingsScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (user.quotaExempt) Hint("Super Admin: not required to submit daily ideas.")
-        else Hint("Daily quota: ${user.dailyIdeaQuota} ideas. You'll get a reminder at 19:00 if you're short.")
+        else Hint(t("Daily quota: {0} ideas. You'll get a reminder at 19:00 if you're short.", user.dailyIdeaQuota))
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             TextButton(onClick = onChangePassword) { Text(if (user.hasPassword) "Change password" else "Set a password") }
-            if (user.isAdmin) TextButton(onClick = onOpenTeam) { Text("Team ideas") }
-            TextButton(onClick = onSignOut) { Text("Sign out") }
+            if (user.isAdmin) TextButton(onClick = onOpenTeam) { Text(t("Team ideas")) }
+            TextButton(onClick = onSignOut) { Text(t("Sign out")) }
         }
 
         HorizontalDivider(Modifier.padding(vertical = 8.dp))
+        SectionLabel("Language")
+        LanguageToggle(onLanguage)
+        SectionLabel("Text size")
+        TextSizeControl(textScale, onTextScale)
+
+        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+        SectionLabel("Background reminders")
+        BackgroundReminderCard()
+
+        HorizontalDivider(Modifier.padding(vertical = 8.dp))
         SectionLabel("App updates")
-        Text("Version ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodyLarge)
+        Text(t("Version {0}", BuildConfig.VERSION_NAME), style = MaterialTheme.typography.bodyLarge)
         when (update) {
             UpdateState.Checking -> Hint("Checking GitHub for a newer version…")
             UpdateState.UpToDate -> Hint("You're on the latest version.")
             is UpdateState.Failed -> Text(update.message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-            is UpdateState.Available -> Hint("Version ${update.info.version} is available.")
-            is UpdateState.Downloading -> Hint("Downloading ${update.info.version}… ${(update.progress * 100).toInt()}%")
-            is UpdateState.Ready -> Hint("Version ${update.info.version} is downloaded and ready to install.")
+            is UpdateState.Available -> Hint(t("Version {0} is available.", update.info.version))
+            is UpdateState.Downloading -> Hint(t("Downloading {0}… {1}%", update.info.version, (update.progress * 100).toInt()))
+            is UpdateState.Ready -> Hint(t("Version {0} is downloaded and ready to install.", update.info.version))
             UpdateState.Idle -> {}
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(vertical = 8.dp)) {
-            OutlinedButton(onClick = onCheckUpdate, enabled = update != UpdateState.Checking && update !is UpdateState.Downloading) { Text("Check for updates") }
-            if (update is UpdateState.Available || update is UpdateState.Ready) Button(onClick = onShowUpdate) { Text("Update") }
+            OutlinedButton(onClick = onCheckUpdate, enabled = update != UpdateState.Checking && update !is UpdateState.Downloading) { Text(t("Check for updates")) }
+            if (update is UpdateState.Available || update is UpdateState.Ready) Button(onClick = onShowUpdate) { Text(t("Update")) }
         }
 
         HorizontalDivider(Modifier.padding(vertical = 8.dp))
@@ -98,7 +115,7 @@ fun SettingsScreen(
 
         HorizontalDivider(Modifier.padding(vertical = 8.dp))
         SectionLabel("About")
-        Hint("Typefaces: Fraunces (SIL Open Font License 1.1) for headings and Garuda by TLWG (GPL-2+ with font exception) for text. Source: github.com/${BuildConfig.GITHUB_REPO}")
+        Hint(t("Typefaces: Fraunces (SIL Open Font License 1.1) for headings and Garuda by TLWG (GPL-2+ with font exception) for text. Source: github.com/{0}", BuildConfig.GITHUB_REPO))
         Spacer(Modifier.height(32.dp))
     }
 }

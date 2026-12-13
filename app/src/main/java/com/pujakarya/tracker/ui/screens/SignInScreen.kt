@@ -1,5 +1,6 @@
 package com.pujakarya.tracker.ui.screens
 
+import com.pujakarya.tracker.ui.t
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -42,6 +43,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.pujakarya.tracker.R
 import com.pujakarya.tracker.ui.AuthState
+import com.pujakarya.tracker.ui.components.LanguageToggle
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 
 @Composable
 fun SignInScreen(
@@ -49,6 +53,7 @@ fun SignInScreen(
     onGoogle: () -> Unit,
     onPassword: (String, String) -> Unit,
     onOpenConnection: () -> Unit,
+    onLanguage: (String) -> Unit,
 ) {
     var employeeId by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
@@ -56,10 +61,12 @@ fun SignInScreen(
     val busy = state is AuthState.Working
 
     Column(
-        Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 28.dp, vertical = 24.dp),
+        Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 28.dp, vertical = 24.dp)
+            .wrapContentWidth().widthIn(max = 440.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
+        LanguageToggle(onLanguage, Modifier.widthIn(max = 420.dp))
         Image(painterResource(R.drawable.logo_cross), contentDescription = "PUJAKARYA", modifier = Modifier.size(220.dp))
         Text(
             "Content records, references, ideas and daily trends, in one place for the team.",
@@ -72,7 +79,7 @@ fun SignInScreen(
         OutlinedTextField(
             value = employeeId,
             onValueChange = { employeeId = it },
-            label = { Text("Employee ID or email") },
+            label = { Text(t("Employee ID or email")) },
             singleLine = true,
             enabled = !busy,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
@@ -83,7 +90,7 @@ fun SignInScreen(
         OutlinedTextField(
             value = password,
             onValueChange = { password = it },
-            label = { Text("Password") },
+            label = { Text(t("Password")) },
             singleLine = true,
             enabled = !busy,
             visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
@@ -102,11 +109,11 @@ fun SignInScreen(
             enabled = !busy,
             modifier = Modifier.fillMaxWidth().height(52.dp),
             shape = MaterialTheme.shapes.large,
-        ) { Text("Sign in") }
+        ) { Text(t("Sign in")) }
 
         Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             HorizontalDivider(Modifier.weight(1f))
-            Text("  or  ", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("  " + t("or") + "  ", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             HorizontalDivider(Modifier.weight(1f))
         }
         OutlinedButton(
@@ -114,18 +121,18 @@ fun SignInScreen(
             enabled = !busy,
             modifier = Modifier.fillMaxWidth().height(52.dp),
             shape = MaterialTheme.shapes.large,
-        ) { Text("Sign in with Google") }
+        ) { Text(t("Sign in with Google")) }
 
         Spacer(Modifier.height(16.dp))
         when (state) {
             is AuthState.Working -> Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                Text("  ${state.message}", style = MaterialTheme.typography.bodyMedium)
+                Text("  " + t(state.message), style = MaterialTheme.typography.bodyMedium)
             }
-            is AuthState.Error -> Text(state.message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+            is AuthState.Error -> Text(t(state.message), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
             else -> {}
         }
         Spacer(Modifier.height(12.dp))
-        androidx.compose.material3.TextButton(onClick = onOpenConnection) { Text("Connection settings") }
+        androidx.compose.material3.TextButton(onClick = onOpenConnection) { Text(t("Connection settings")) }
     }
 }

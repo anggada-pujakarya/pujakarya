@@ -21,6 +21,7 @@ import androidx.work.WorkerParameters
 import com.pujakarya.tracker.MainActivity
 import com.pujakarya.tracker.PujakaryaApp
 import com.pujakarya.tracker.R
+import com.pujakarya.tracker.ui.I18n
 import java.time.Duration
 import java.time.LocalDateTime
 import java.util.concurrent.TimeUnit
@@ -65,8 +66,8 @@ object QuotaReminder {
         val left = required - ideas
         val n = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("$ideas of $required ideas today")
-            .setContentText("$left more idea${if (left == 1) "" else "s"} to go before the day ends.")
+            .setContentTitle(I18n.t("{0} of {1} ideas today", ideas, required))
+            .setContentText(I18n.t("{0} more ideas to go before the day ends.", left))
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()

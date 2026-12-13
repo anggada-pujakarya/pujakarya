@@ -16,6 +16,7 @@ import com.pujakarya.tracker.data.SheetRow
 import com.pujakarya.tracker.data.TeamQuota
 import com.pujakarya.tracker.data.UploadPurpose
 import com.pujakarya.tracker.data.User
+import com.pujakarya.tracker.reminders.ApprovalCheck
 import com.pujakarya.tracker.reminders.QuotaReminder
 import com.pujakarya.tracker.update.ReleaseInfo
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -110,8 +111,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         autoCheckForUpdate()
     }
 
-    fun toast(message: String) {
-        _messages.tryEmit(message)
+    fun toast(message: String, vararg args: Any?) {
+        _messages.tryEmit(t(message, *args))
     }
 
     // ------------------------------------------------------------------ Sign-in
@@ -167,7 +168,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _quota.value = s.quota
         _auth.value = AuthState.SignedIn(s.user)
         if (s.user.quotaExempt) QuotaReminder.cancel(app) else QuotaReminder.schedule(app)
+        ApprovalCheck.schedule(app)
         refreshAll()
+        checkApprovals()
     }
 
     private fun googleError(e: Exception): String {
@@ -185,6 +188,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private fun expire(message: String?) {
         app.settings.clearSession()
         QuotaReminder.cancel(app)
+        ApprovalCheck.cancel(app)
         _tabs.value = RecordTab.entries.associateWith { TabData() }
         _quota.value = null
         _team.value = TeamState()
@@ -223,7 +227,43 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             _auth.value = AuthState.SignedIn(u)
             _quota.value = q
             if (u.quotaExempt) QuotaReminder.cancel(app) else QuotaReminder.schedule(app)
+            ApprovalCheck.schedule(app)
         }
+        checkApprovals()
+    }
+
+    /** Shows any "Your idea is good!" notifications right away instead of waiting for the background check. */
+    fun checkApprovals() = viewModelScope.launch {
+        runCatching { ApprovalCheck.check(app, backend, app.settings) }
+    }
+
+    /** Super Admin: approve the selected ideas; their submitters get a notification. */
+    fun approveIdeas(ids: List<String>, onDone: () -> Unit) = viewModelScope.launch {
+        if (ids.isEmpty() || _submit.value.busy) return@launch
+        _submit.value = SubmitState(busy = true, progress = "Saving…")
+        guarded { backend.approveIdeas(ids) }
+            .onSuccess { n ->
+                toast("{0} idea(s) approved. Submitters will be notified.", n)
+                refresh(RecordTab.IDEAS)
+                onDone()
+            }
+            .onFailure { e -> if (e !is SessionExpiredException) toast(e.message ?: "Could not save") }
+        _submit.value = SubmitState()
+    }
+
+    // ------------------------------------------------------------------ Language & text size
+
+    private val _textScale = MutableStateFlow(app.settings.textScale)
+    val textScale: StateFlow<Float> = _textScale.asStateFlow()
+
+    fun setLanguage(lang: String) {
+        app.settings.language = lang
+        I18n.lang = lang
+    }
+
+    fun setTextScale(scale: Float) {
+        app.settings.textScale = scale
+        _textScale.value = scale
     }
 
     fun refreshAll() {
@@ -252,7 +292,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         guarded {
             val title = values["Title"]?.toString().orEmpty()
             val links = uploads.mapIndexed { i, uri ->
-                val label = "Uploading ${i + 1} of ${uploads.size}"
+                val label = t("Uploading {0} of {1}", i + 1, uploads.size)
                 backend.upload(uri, title, purpose) { sent, total ->
                     val pct = if (total > 0) " · ${sent * 100 / total}%" else ""
                     _submit.value = SubmitState(busy = true, progress = "$label$pct")
@@ -269,13 +309,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 toast(
                     when {
                         q.exempt -> "Idea saved"
-                        q.done && q.ideas == q.required -> "Idea saved. That's ${q.ideas} of ${q.required} today, quota done!"
-                        q.done -> "Idea saved. ${q.ideas} today, beyond the quota."
-                        else -> "Idea saved. ${q.ideas} of ${q.required} today."
+                        q.done && q.ideas == q.required -> t("Idea saved. That's {0} of {1} today, quota done!", q.ideas, q.required)
+                        q.done -> t("Idea saved. {0} today, beyond the quota.", q.ideas)
+                        else -> t("Idea saved. {0} of {1} today.", q.ideas, q.required)
                     },
                 )
             } else {
-                toast("Saved to ${tab.title}")
+                toast("Saved to {0}", t(tab.title))
             }
             refresh(tab)
             onDone()
@@ -339,7 +379,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 !manual && app.settings.skippedVersion == latest.version -> UpdateState.Idle
                 else -> UpdateState.Available(latest)
             }
-            if (manual && _update.value == UpdateState.UpToDate) toast("You're on the latest version (${updates.currentVersion})")
+            if (manual && _update.value == UpdateState.UpToDate) toast("You're on the latest version ({0})", updates.currentVersion)
         } catch (e: Exception) {
             _update.value = if (manual) UpdateState.Failed(e.message ?: "Could not check for updates") else UpdateState.Idle
         }

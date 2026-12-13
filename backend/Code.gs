@@ -21,7 +21,7 @@ var TABS = {
   Content: ['ID', 'Submitted At', 'Submitted By', 'Submitter Name', 'Title', 'Platform', 'Format', 'Published Date', 'URL', 'Program / Campaign', 'Notes'],
   Performance: ['ID', 'Content ID', 'Content Title', 'Submitted At', 'Submitted By', 'Submitter Name', 'Metric Date', 'Views', 'Reach', 'Likes', 'Comments', 'Shares', 'Saves', 'Watch Time', 'Notes'],
   References: ['ID', 'Submitted At', 'Submitted By', 'Submitter Name', 'Type', 'Title', 'Link', 'Drive Files', 'Category', 'Tags', 'Notes'],
-  Ideas: ['ID', 'Submitted At', 'Submitted By', 'Submitter Name', 'Category', 'Title', 'Description', 'Topics', 'Platforms', 'Target Audience', 'Reference Links', 'Drive Files', 'Event Date', 'Location', 'Estimated Budget', 'Status'],
+  Ideas: ['ID', 'Submitted At', 'Submitted By', 'Submitter Name', 'Category', 'Title', 'Description', 'Topics', 'Platforms', 'Target Audience', 'Reference Links', 'Drive Files', 'Event Date', 'Location', 'Estimated Budget', 'Status', 'Approved By', 'Approved At'],
   Trends: ['ID', 'Spotted Date', 'Submitted At', 'Submitted By', 'Submitter Name', 'Topic', 'Platform', 'Link', 'Description', 'Why It Matters', 'Momentum', 'Tags']
 };
 var PREFIX = { Content: 'CT', Performance: 'PF', References: 'RF', Ideas: 'ID', Trends: 'TR' };
@@ -69,6 +69,8 @@ function handle_(req) {
     case 'append': return append_(user, req);
     case 'startUpload': return startUpload_(user, req);
     case 'teamQuota': return teamQuota_(user, req);
+    case 'approveIdeas': return approveIdeas_(user, req);
+    case 'myApprovals': return myApprovals_(user, req);
   }
   throw fail_('Unknown action: ' + req.action, 'bad_request');
 }
@@ -427,6 +429,49 @@ function teamQuota_(u, req) {
     });
   people.sort(function (a, b) { return (a.done - b.done) || (a.ideas - b.ideas) || a.name.localeCompare(b.name); });
   return { date: date, people: people, sheetUrl: ss_().getUrl() };
+}
+
+// --------------------------------------------------------------------------- Idea approval
+
+/** Super Admins confirm ideas; the submitters' apps pick this up and show an approval notification. */
+function approveIdeas_(u, req) {
+  if (roleOf_(u) !== 'Super Admin') throw fail_('Only Super Admins can approve ideas.', 'forbidden');
+  var ids = (req.ids || []).map(String);
+  if (!ids.length) return { approved: 0 };
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var t = readTable_('Ideas');
+    var iId = t.header.indexOf('ID'), iStatus = t.header.indexOf('Status');
+    var iBy = t.header.indexOf('Approved By'), iAt = t.header.indexOf('Approved At');
+    var stamp = now_(), who = u['Name'] || userKey_(u), n = 0;
+    t.rows.forEach(function (r, i) {
+      if (ids.indexOf(String(r[iId])) >= 0 && !r[iAt]) {
+        var row = i + 2;
+        t.sheet.getRange(row, iStatus + 1).setValue('Approved');
+        t.sheet.getRange(row, iBy + 1).setValue(who);
+        t.sheet.getRange(row, iAt + 1).setValue(stamp);
+        n++;
+      }
+    });
+    return { approved: n, at: stamp };
+  } finally { lock.releaseLock(); }
+}
+
+/** Ideas by the signed-in person approved after [since] ("yyyy-MM-dd HH:mm"; empty = last 7 days). */
+function myApprovals_(u, req) {
+  var since = String(req.since || Utilities.formatDate(new Date(Date.now() - 7 * 86400000), tz_(), 'yyyy-MM-dd HH:mm'));
+  var me = userKey_(u).toLowerCase();
+  var t = readTable_('Ideas');
+  var h = t.header;
+  var out = [];
+  t.rows.forEach(function (r) {
+    var at = cellText_(r[h.indexOf('Approved At')]);
+    if (at && at > since && String(r[h.indexOf('Submitted By')]).trim().toLowerCase() === me) {
+      out.push({ id: String(r[h.indexOf('ID')]), title: cellText_(r[h.indexOf('Title')]), approvedAt: at, approvedBy: cellText_(r[h.indexOf('Approved By')]) });
+    }
+  });
+  return { approvals: out, now: now_() };
 }
 
 // --------------------------------------------------------------------------- Sheet menu & password column

@@ -66,6 +66,7 @@ data class Quota(val date: String, val ideas: Int, val required: Int, val exempt
 data class TeamMember(val key: String, val name: String, val role: String, val ideas: Int, val required: Int, val exempt: Boolean, val done: Boolean)
 data class TeamQuota(val date: String, val people: List<TeamMember>, val sheetUrl: String)
 data class Session(val token: String, val user: User, val quota: Quota?)
+data class Approval(val id: String, val title: String, val approvedAt: String, val approvedBy: String)
 data class DriveFile(val id: String, val name: String, val webViewLink: String)
 
 /**
@@ -153,6 +154,21 @@ class Backend(private val settings: SettingsStore, private val resolver: Content
             TeamMember(p.optString("key"), p.optString("name"), p.optString("role"), p.optInt("ideas"), p.optInt("required"), p.optBoolean("exempt"), p.optBoolean("done"))
         }
         return TeamQuota(o.optString("date"), people, o.optString("sheetUrl"))
+    }
+
+    /** Super Admin only: marks ideas as approved. Returns how many were newly approved. */
+    suspend fun approveIdeas(ids: List<String>): Int =
+        call("approveIdeas", JSONObject().put("ids", JSONArray(ids))).optInt("approved")
+
+    /** My ideas approved after [since]; returns them plus the server time to use as the next [since]. */
+    suspend fun myApprovals(since: String?): Pair<List<Approval>, String> {
+        val o = call("myApprovals", JSONObject().apply { if (!since.isNullOrBlank()) put("since", since) })
+        val arr = o.optJSONArray("approvals") ?: JSONArray()
+        val list = (0 until arr.length()).map { i ->
+            val a = arr.getJSONObject(i)
+            Approval(a.optString("id"), a.optString("title"), a.optString("approvedAt"), a.optString("approvedBy"))
+        }
+        return list to o.optString("now")
     }
 
     fun mimeOf(uri: Uri): String = resolver.getType(uri) ?: "application/octet-stream"

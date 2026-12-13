@@ -1,8 +1,11 @@
-@file:OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@file:OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 
 package com.pujakarya.tracker.ui.components
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -57,6 +60,8 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pujakarya.tracker.data.Records
+import com.pujakarya.tracker.ui.I18n
+import com.pujakarya.tracker.ui.t
 import com.pujakarya.tracker.ui.theme.BrandGradient
 import com.pujakarya.tracker.ui.theme.Fraunces
 import java.time.Instant
@@ -67,7 +72,7 @@ import java.time.ZoneOffset
 @Composable
 fun GradientTitle(text: String, modifier: Modifier = Modifier, large: Boolean = true) {
     val style = if (large) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineSmall
-    Text(text, modifier = modifier, style = style.copy(brush = BrandGradient))
+    Text(t(text), modifier = modifier, style = style.copy(brush = BrandGradient))
 }
 
 @Composable
@@ -79,7 +84,7 @@ fun ScreenHeader(title: String, subtitle: String? = null, action: @Composable ((
         Column(Modifier.weight(1f)) {
             GradientTitle(title)
             if (subtitle != null) {
-                Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(t(subtitle), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         action?.invoke()
@@ -89,7 +94,7 @@ fun ScreenHeader(title: String, subtitle: String? = null, action: @Composable ((
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier) {
     Text(
-        text.uppercase(),
+        t(text).uppercase(I18n.locale),
         modifier = modifier.padding(top = 18.dp, bottom = 6.dp),
         style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.secondary,
@@ -106,11 +111,19 @@ fun RecordCard(
     badge2: String? = null,
     icon: ImageVector? = null,
     footer: @Composable (() -> Unit)? = null,
+    selected: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
     onClick: (() -> Unit)? = null,
 ) {
     Card(
-        modifier = modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+        modifier = modifier.fillMaxWidth().then(
+            if (onClick != null || onLongClick != null) Modifier.combinedClickable(onClick = { onClick?.invoke() }, onLongClick = onLongClick)
+            else Modifier,
+        ),
+        border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
+        colors = CardDefaults.cardColors(
+            containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest,
+        ),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         shape = MaterialTheme.shapes.medium,
     ) {
@@ -125,7 +138,7 @@ fun RecordCard(
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        title.ifBlank { "Untitled" },
+                        title.ifBlank { t("Untitled") },
                         style = MaterialTheme.typography.titleMedium,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -149,7 +162,7 @@ fun RecordCard(
 fun Badge(text: String, color: Color = MaterialTheme.colorScheme.secondaryContainer) {
     Surface(color = color, shape = RoundedCornerShape(50)) {
         Text(
-            text,
+            t(text),
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -170,7 +183,7 @@ fun ChoiceChips(
             FilterChip(
                 selected = option == selected,
                 onClick = { if (allowNone && option == selected) onSelect("") else onSelect(option) },
-                label = { Text(option) },
+                label = { Text(t(option)) },
                 colors = FilterChipDefaults.filterChipColors(
                     selectedContainerColor = MaterialTheme.colorScheme.primary,
                     selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
@@ -188,7 +201,7 @@ fun MultiChoiceChips(options: List<String>, selected: Set<String>, onChange: (Se
             FilterChip(
                 selected = on,
                 onClick = { onChange(if (on) selected - option else selected + option) },
-                label = { Text(option) },
+                label = { Text(t(option)) },
                 colors = FilterChipDefaults.filterChipColors(
                     selectedContainerColor = MaterialTheme.colorScheme.primary,
                     selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
@@ -216,12 +229,12 @@ fun Field(
         visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
         value = value,
         onValueChange = onChange,
-        label = { Text(label) },
-        placeholder = placeholder?.let { { Text(it) } },
+        label = { Text(t(label)) },
+        placeholder = placeholder?.let { { Text(t(it)) } },
         singleLine = singleLine,
         minLines = minLines,
         isError = isError,
-        supportingText = supporting?.let { { Text(it) } },
+        supportingText = supporting?.let { { Text(t(it)) } },
         keyboardOptions = KeyboardOptions(keyboardType = keyboard),
         textStyle = MaterialTheme.typography.bodyLarge,
         shape = MaterialTheme.shapes.small,
@@ -237,8 +250,8 @@ fun DateField(label: String, value: String, onChange: (String) -> Unit, modifier
             value = value,
             onValueChange = {},
             readOnly = true,
-            label = { Text(label) },
-            trailingIcon = { IconButton(onClick = { open = true }) { Icon(Icons.Outlined.CalendarMonth, "Pick a date") } },
+            label = { Text(t(label)) },
+            trailingIcon = { IconButton(onClick = { open = true }) { Icon(Icons.Outlined.CalendarMonth, t("Pick a date")) } },
             textStyle = MaterialTheme.typography.bodyLarge,
             shape = MaterialTheme.shapes.small,
             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
@@ -257,9 +270,9 @@ fun DateField(label: String, value: String, onChange: (String) -> Unit, modifier
                         onChange(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate().format(Records.dateFmt))
                     }
                     open = false
-                }) { Text("OK") }
+                }) { Text(t("OK")) }
             },
-            dismissButton = { TextButton(onClick = { open = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { open = false }) { Text(t("Cancel")) } },
         ) { DatePicker(state = state) }
     }
 }
@@ -277,7 +290,7 @@ fun SubmitButton(text: String, busy: Boolean, progress: String?, enabled: Boolea
                 CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
                 Spacer(Modifier.width(10.dp))
             }
-            Text(if (busy) (progress ?: "Saving…") else text)
+            Text(t(if (busy) (progress ?: "Saving…") else text))
         }
     }
 }
@@ -288,12 +301,12 @@ fun EmptyState(title: String, message: String, actionLabel: String? = null, onAc
         Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 48.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(title, style = MaterialTheme.typography.titleLarge.copy(fontStyle = FontStyle.Italic, fontFamily = Fraunces))
+        Text(t(title), style = MaterialTheme.typography.titleLarge.copy(fontStyle = FontStyle.Italic, fontFamily = Fraunces))
         Spacer(Modifier.height(6.dp))
-        Text(message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(t(message), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (actionLabel != null && onAction != null) {
             Spacer(Modifier.height(16.dp))
-            OutlinedButton(onClick = onAction) { Text(actionLabel) }
+            OutlinedButton(onClick = onAction) { Text(t(actionLabel)) }
         }
     }
 }
@@ -308,8 +321,8 @@ fun ErrorBanner(message: String, onRetry: (() -> Unit)? = null) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.CloudOff, null, tint = MaterialTheme.colorScheme.onErrorContainer)
             Spacer(Modifier.width(12.dp))
-            Text(message, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
-            if (onRetry != null) TextButton(onClick = onRetry) { Text("Retry") }
+            Text(t(message), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
+            if (onRetry != null) TextButton(onClick = onRetry) { Text(t("Retry")) }
         }
     }
 }

@@ -4,7 +4,9 @@ import android.app.Application
 import com.pujakarya.tracker.data.Backend
 import com.pujakarya.tracker.data.GoogleAuth
 import com.pujakarya.tracker.data.SettingsStore
+import com.pujakarya.tracker.reminders.ApprovalCheck
 import com.pujakarya.tracker.reminders.QuotaReminder
+import com.pujakarya.tracker.ui.I18n
 import com.pujakarya.tracker.update.UpdateManager
 
 class PujakaryaApp : Application() {
@@ -19,6 +21,8 @@ class PujakaryaApp : Application() {
         auth = GoogleAuth(this)
         backend = Backend(settings, contentResolver)
         updates = UpdateManager(this)
+        I18n.lang = settings.language
         QuotaReminder.createChannel(this)
+        ApprovalCheck.createChannel(this)
     }
 }

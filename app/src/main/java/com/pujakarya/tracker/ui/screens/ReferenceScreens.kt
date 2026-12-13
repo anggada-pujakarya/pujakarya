@@ -1,5 +1,6 @@
 package com.pujakarya.tracker.ui.screens
 
+import com.pujakarya.tracker.ui.t
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -16,9 +17,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AddPhotoAlternate
@@ -70,17 +70,17 @@ fun ReferencesScreen(refs: TabData, onRefresh: () -> Unit, onNew: () -> Unit) {
     var type by rememberSaveable { mutableStateOf("") }
     val rows = refs.rows.filter { type.isBlank() || it["Type"] == type }
     Box(Modifier.fillMaxSize()) {
-        LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
-            item {
+        AdaptiveList {
+            fullItem {
                 ScreenHeader("References", "Links, images and videos the team found inspiring.") {
-                    IconButton(onClick = onRefresh) { Icon(Icons.Outlined.Refresh, "Refresh") }
+                    IconButton(onClick = onRefresh) { Icon(Icons.Outlined.Refresh, t("Refresh")) }
                 }
                 if (refs.loading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp))
                 refs.error?.let { ErrorBanner(it, onRefresh) }
                 ChoiceChips(Choices.referenceTypes, type, { type = it }, Modifier.padding(horizontal = 16.dp), allowNone = true)
             }
             if (refs.loaded && rows.isEmpty() && refs.error == null) {
-                item { EmptyState("No references yet", "Saw something good? Share the link, or upload the image or video.", "Share a reference", onNew) }
+                fullItem { EmptyState("No references yet", "Saw something good? Share the link, or upload the image or video.", "Share a reference", onNew) }
             }
             items(rows, key = { it.id.ifBlank { "row${it.index}" } }) { row ->
                 val files = row["Drive Files"].lines().filter { it.isNotBlank() }
@@ -91,7 +91,7 @@ fun ReferencesScreen(refs: TabData, onRefresh: () -> Unit, onNew: () -> Unit) {
                         .filter { it.isNotBlank() }.joinToString(" · "),
                     body = listOf(row["Notes"], row["Tags"].takeIf { it.isNotBlank() }?.let { "#" + it.replace(", ", " #") }.orEmpty())
                         .filter { it.isNotBlank() }.joinToString("\n"),
-                    badge = if (files.isNotEmpty()) "${files.size} file${if (files.size > 1) "s" else ""}" else null,
+                    badge = if (files.isNotEmpty()) t(if (files.size > 1) "{0} files" else "{0} file", files.size) else null,
                     icon = when (row["Type"]) { "Image" -> Icons.Outlined.Image; "Video" -> Icons.Outlined.Videocam; else -> Icons.Outlined.Link },
                     onClick = if (link.isNotBlank()) ({ openUrl(context, link) }) else null,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp),
@@ -101,7 +101,7 @@ fun ReferencesScreen(refs: TabData, onRefresh: () -> Unit, onNew: () -> Unit) {
         ExtendedFloatingActionButton(
             onClick = onNew,
             icon = { Icon(Icons.Outlined.Add, null) },
-            text = { Text("Share a reference") },
+            text = { Text(t("Share a reference")) },
             containerColor = MaterialTheme.colorScheme.primary,
             contentColor = MaterialTheme.colorScheme.onPrimary,
             modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),

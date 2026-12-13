@@ -33,7 +33,20 @@ class SettingsStore(context: Context) {
         get() = prefs.getBoolean(KEY_ASKED_NOTIF, false)
         set(v) = prefs.edit().putBoolean(KEY_ASKED_NOTIF, v).apply()
 
-    fun clearSession() = prefs.edit().remove(KEY_TOKEN).remove(KEY_USER).apply()
+    /** Server timestamp of the last approval check, so each approval is announced once. */
+    var approvalsSince: String?
+        get() = prefs.getString(KEY_APPROVALS, null)
+        set(v) = prefs.edit().putString(KEY_APPROVALS, v).apply()
+
+    var language: String
+        get() = prefs.getString(KEY_LANG, null) ?: if (java.util.Locale.getDefault().language in setOf("in", "id")) "id" else "en"
+        set(v) = prefs.edit().putString(KEY_LANG, v).apply()
+
+    var textScale: Float
+        get() = prefs.getFloat(KEY_SCALE, 1f)
+        set(v) = prefs.edit().putFloat(KEY_SCALE, v).apply()
+
+    fun clearSession() = prefs.edit().remove(KEY_TOKEN).remove(KEY_USER).remove(KEY_APPROVALS).apply()
 
     companion object {
         private const val KEY_BACKEND = "backend_url"
@@ -42,5 +55,8 @@ class SettingsStore(context: Context) {
         private const val KEY_UPDATE_CHECK = "update_check"
         private const val KEY_SKIPPED = "skipped_version"
         private const val KEY_ASKED_NOTIF = "asked_notifications"
+        private const val KEY_APPROVALS = "approvals_since"
+        private const val KEY_LANG = "language"
+        private const val KEY_SCALE = "text_scale"
     }
 }

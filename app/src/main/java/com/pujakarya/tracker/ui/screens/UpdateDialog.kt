@@ -1,5 +1,6 @@
 package com.pujakarya.tracker.ui.screens
 
+import com.pujakarya.tracker.ui.t
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,10 +38,10 @@ fun UpdateDialog(
     }
     AlertDialog(
         onDismissRequest = { if (state !is UpdateState.Downloading) onDismiss() },
-        title = { Text("Version ${info.version} is here", style = MaterialTheme.typography.headlineSmall) },
+        title = { Text(t("Version {0} is here", info.version), style = MaterialTheme.typography.headlineSmall) },
         text = {
             Column {
-                Text("You have $currentVersion.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(t("You have {0}.", currentVersion), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (info.notes.isNotBlank()) {
                     Spacer(Modifier.height(10.dp))
                     Column(Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState())) {
@@ -50,7 +51,7 @@ fun UpdateDialog(
                 if (state is UpdateState.Downloading) {
                     Spacer(Modifier.height(14.dp))
                     LinearProgressIndicator(progress = { state.progress }, modifier = Modifier.fillMaxWidth())
-                    Text("Downloading… ${(state.progress * 100).toInt()}%", style = MaterialTheme.typography.labelSmall)
+                    Text(t("Downloading… {0}%", (state.progress * 100).toInt()), style = MaterialTheme.typography.labelSmall)
                 }
                 if (state is UpdateState.Ready) {
                     Spacer(Modifier.height(10.dp))
@@ -64,16 +65,16 @@ fun UpdateDialog(
         },
         confirmButton = {
             when (state) {
-                is UpdateState.Available -> Button(onClick = { onDownload(info) }) { Text("Download") }
-                is UpdateState.Ready -> Button(onClick = { onInstall(state.file) }) { Text("Install") }
+                is UpdateState.Available -> Button(onClick = { onDownload(info) }) { Text(t("Download")) }
+                is UpdateState.Ready -> Button(onClick = { onInstall(state.file) }) { Text(t("Install")) }
                 else -> {}
             }
         },
         dismissButton = {
             if (state is UpdateState.Available) {
-                TextButton(onClick = { onSkip(info) }) { Text("Skip this version") }
+                TextButton(onClick = { onSkip(info) }) { Text(t("Skip this version")) }
             } else if (state is UpdateState.Ready) {
-                TextButton(onClick = onDismiss) { Text("Later") }
+                TextButton(onClick = onDismiss) { Text(t("Later")) }
             }
         },
     )

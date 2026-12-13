@@ -1,5 +1,7 @@
 package com.pujakarya.tracker.ui.screens
 
+import com.pujakarya.tracker.ui.I18n
+import com.pujakarya.tracker.ui.t
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -74,7 +76,7 @@ fun ChangePasswordScreen(
             GradientTitle("Choose your password")
             Spacer(Modifier.height(6.dp))
             Text(
-                "Welcome, ${user.name}. Your admin gave you a starting password. Please replace it with one only you know.",
+                t("Welcome, {0}. Your admin gave you a starting password. Please replace it with one only you know.", user.name),
                 style = MaterialTheme.typography.bodyMedium,
             )
             Spacer(Modifier.height(12.dp))
@@ -87,7 +89,7 @@ fun ChangePasswordScreen(
             tried = true
             if (problem == null) onSubmit(old, new)
         }
-        if (forced) TextButton(onClick = onSignOut) { Text("Sign out") }
+        if (forced) TextButton(onClick = onSignOut) { Text(t("Sign out")) }
     }
     if (onBack != null) {
         FormPage(if (user.hasPassword) "Change password" else "Set a password", onBack) { body() }
@@ -109,22 +111,22 @@ fun QuotaCard(quota: Quota?, modifier: Modifier = Modifier, onAdd: (() -> Unit)?
     ) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Today's ideas", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
-                Text("${quota.ideas} of ${quota.required}", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
+                Text(t("Today's ideas"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                Text(t("{0} of {1}", quota.ideas, quota.required), style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
                 LinearProgressIndicator(
                     progress = { (quota.ideas.toFloat() / quota.required.coerceAtLeast(1)).coerceAtMost(1f) },
                     modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
                 )
                 Text(
-                    if (quota.done) "Daily quota done. Extra ideas are always welcome."
-                    else "${quota.required - quota.ideas} more to go today.",
+                    if (quota.done) t("Daily quota done. Extra ideas are always welcome.")
+                    else t("{0} more to go today.", quota.required - quota.ideas),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             if (!quota.done && onAdd != null) {
                 Spacer(Modifier.width(12.dp))
-                TextButton(onClick = onAdd) { Text("Add idea") }
+                TextButton(onClick = onAdd) { Text(t("Add idea")) }
             }
         }
     }
@@ -139,18 +141,18 @@ fun TeamScreen(team: TeamState, onBack: () -> Unit, onLoad: (String) -> Unit) {
     LaunchedEffect(day) { onLoad(day) }
     FormPage("Team ideas", onBack) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { day = date.minusDays(1).format(Records.dateFmt) }) { Icon(Icons.Outlined.ChevronLeft, "Previous day") }
+            IconButton(onClick = { day = date.minusDays(1).format(Records.dateFmt) }) { Icon(Icons.Outlined.ChevronLeft, t("Previous day")) }
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(if (date == LocalDate.now()) "Today" else date.format(DateTimeFormatter.ofPattern("EEEE", Locale.getDefault())), style = MaterialTheme.typography.titleLarge)
-                Text(date.format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.getDefault())), style = MaterialTheme.typography.bodySmall)
+                Text(if (date == LocalDate.now()) t("Today") else date.format(DateTimeFormatter.ofPattern("EEEE", I18n.locale)), style = MaterialTheme.typography.titleLarge)
+                Text(date.format(DateTimeFormatter.ofPattern("d MMMM yyyy", I18n.locale)), style = MaterialTheme.typography.bodySmall)
             }
-            IconButton(onClick = { day = date.plusDays(1).format(Records.dateFmt) }, enabled = date < LocalDate.now()) { Icon(Icons.Outlined.ChevronRight, "Next day") }
+            IconButton(onClick = { day = date.plusDays(1).format(Records.dateFmt) }, enabled = date < LocalDate.now()) { Icon(Icons.Outlined.ChevronRight, t("Next day")) }
         }
         if (team.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
         team.error?.let { ErrorBanner(it) { onLoad(day) } }
         team.data?.let { data ->
             val counted = data.people.filter { !it.exempt }
-            SectionLabel("${counted.count { it.done }} of ${counted.size} reached the quota")
+            SectionLabel(t("{0} of {1} reached the quota", counted.count { it.done }, counted.size))
             data.people.forEach { p ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(
@@ -161,12 +163,12 @@ fun TeamScreen(team: TeamState, onBack: () -> Unit, onLoad: (String) -> Unit) {
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(p.name, style = MaterialTheme.typography.titleSmall)
-                        Text(p.role + (if (p.exempt) " · exempt" else ""), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(p.role + (if (p.exempt) " · " + t("exempt") else ""), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Text(if (p.exempt) "${p.ideas}" else "${p.ideas} / ${p.required}", style = MaterialTheme.typography.titleMedium)
                 }
             }
-            if (data.sheetUrl.isNotBlank()) TextButton(onClick = { openUrl(context, data.sheetUrl) }) { Text("Open the Google Sheet") }
+            if (data.sheetUrl.isNotBlank()) TextButton(onClick = { openUrl(context, data.sheetUrl) }) { Text(t("Open the Google Sheet")) }
         }
         Spacer(Modifier.height(24.dp))
     }

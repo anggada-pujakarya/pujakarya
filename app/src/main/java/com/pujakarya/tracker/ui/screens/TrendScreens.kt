@@ -1,5 +1,7 @@
 package com.pujakarya.tracker.ui.screens
 
+import com.pujakarya.tracker.ui.I18n
+import com.pujakarya.tracker.ui.t
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,8 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.TrendingUp
 import androidx.compose.material.icons.outlined.Add
@@ -86,16 +87,16 @@ fun TrendsScreen(trends: TabData, onRefresh: () -> Unit, onNew: () -> Unit) {
     val hot = hotTopics(trends.rows)
 
     Box(Modifier.fillMaxSize()) {
-        LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
-            item {
+        AdaptiveList {
+            fullItem {
                 ScreenHeader("Trends", "What the team is spotting, day by day.") {
-                    IconButton(onClick = onRefresh) { Icon(Icons.Outlined.Refresh, "Refresh") }
+                    IconButton(onClick = onRefresh) { Icon(Icons.Outlined.Refresh, t("Refresh")) }
                 }
                 if (trends.loading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp))
                 trends.error?.let { ErrorBanner(it, onRefresh) }
             }
             if (hot.isNotEmpty()) {
-                item {
+                fullItem {
                     SectionLabel("Hot this week", Modifier.padding(horizontal = 20.dp))
                     Card(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -103,54 +104,54 @@ fun TrendsScreen(trends: TabData, onRefresh: () -> Unit, onNew: () -> Unit) {
                     ) {
                         Column(Modifier.padding(16.dp)) {
                             val max = hot.first().count.coerceAtLeast(1)
-                            hot.forEachIndexed { i, t ->
+                            hot.forEachIndexed { i, topic ->
                                 Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Text("${i + 1}", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.secondary, modifier = Modifier.width(24.dp))
                                     Column(Modifier.weight(1f)) {
-                                        Text(t.label, style = MaterialTheme.typography.titleSmall)
+                                        Text(topic.label, style = MaterialTheme.typography.titleSmall)
                                         LinearProgressIndicator(
-                                            progress = { t.count.toFloat() / max },
+                                            progress = { topic.count.toFloat() / max },
                                             modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                                             trackColor = MaterialTheme.colorScheme.surfaceContainerLowest,
                                         )
                                     }
                                     Spacer(Modifier.width(12.dp))
-                                    Text("${t.count}×", style = MaterialTheme.typography.labelMedium)
+                                    Text("${topic.count}×", style = MaterialTheme.typography.labelMedium)
                                 }
                             }
-                            Text("Counted from topics and tags logged in the last 7 days.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(t("Counted from topics and tags logged in the last 7 days."), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
             }
-            item {
+            fullItem {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { day = date.minusDays(1).format(Records.dateFmt) }) { Icon(Icons.Outlined.ChevronLeft, "Previous day") }
+                    IconButton(onClick = { day = date.minusDays(1).format(Records.dateFmt) }) { Icon(Icons.Outlined.ChevronLeft, t("Previous day")) }
                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            if (date == LocalDate.now()) "Today" else date.format(DateTimeFormatter.ofPattern("EEEE", Locale.getDefault())),
+                            if (date == LocalDate.now()) t("Today") else date.format(DateTimeFormatter.ofPattern("EEEE", I18n.locale)),
                             style = MaterialTheme.typography.titleLarge,
                         )
-                        Text(date.format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.getDefault())), style = MaterialTheme.typography.bodySmall)
+                        Text(date.format(DateTimeFormatter.ofPattern("d MMMM yyyy", I18n.locale)), style = MaterialTheme.typography.bodySmall)
                     }
                     IconButton(onClick = { day = date.plusDays(1).format(Records.dateFmt) }, enabled = date < LocalDate.now()) {
-                        Icon(Icons.Outlined.ChevronRight, "Next day")
+                        Icon(Icons.Outlined.ChevronRight, t("Next day"))
                     }
                 }
             }
             if (trends.loaded && ofDay.isEmpty() && trends.error == null) {
-                item { EmptyState("Quiet day", "No trends were logged for this date.", if (date == LocalDate.now()) "Log a trend" else null, onNew) }
+                fullItem { EmptyState("Quiet day", "No trends were logged for this date.", if (date == LocalDate.now()) "Log a trend" else null, onNew) }
             }
-            items(ofDay, key = { it.id.ifBlank { "row${it.index}" } }) { t ->
+            items(ofDay, key = { it.id.ifBlank { "row${it.index}" } }) { tr ->
                 RecordCard(
-                    title = t["Topic"],
-                    meta = listOf(t["Platform"], t.by).filter { it.isNotBlank() }.joinToString(" · "),
-                    body = listOf(t["Description"], t["Why It Matters"].takeIf { it.isNotBlank() }?.let { "Why: $it" }.orEmpty(),
-                        t["Tags"].takeIf { it.isNotBlank() }?.let { "#" + it.replace(", ", " #") }.orEmpty())
+                    title = tr["Topic"],
+                    meta = listOf(tr["Platform"], tr.by).filter { it.isNotBlank() }.joinToString(" · "),
+                    body = listOf(tr["Description"], tr["Why It Matters"].takeIf { it.isNotBlank() }?.let { "Why: $it" }.orEmpty(),
+                        tr["Tags"].takeIf { it.isNotBlank() }?.let { "#" + it.replace(", ", " #") }.orEmpty())
                         .filter { it.isNotBlank() }.joinToString("\n"),
-                    badge = t["Momentum"].ifBlank { null },
+                    badge = tr["Momentum"].ifBlank { null },
                     icon = Icons.AutoMirrored.Outlined.TrendingUp,
-                    onClick = t["Link"].takeIf { it.isNotBlank() }?.let { url -> { openUrl(context, url) } },
+                    onClick = tr["Link"].takeIf { it.isNotBlank() }?.let { url -> { openUrl(context, url) } },
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp),
                 )
             }
@@ -158,7 +159,7 @@ fun TrendsScreen(trends: TabData, onRefresh: () -> Unit, onNew: () -> Unit) {
         ExtendedFloatingActionButton(
             onClick = onNew,
             icon = { Icon(Icons.Outlined.Add, null) },
-            text = { Text("Log a trend") },
+            text = { Text(t("Log a trend")) },
             containerColor = MaterialTheme.colorScheme.primary,
             contentColor = MaterialTheme.colorScheme.onPrimary,
             modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
@@ -205,7 +206,7 @@ fun TrendFormScreen(submit: SubmitState, shared: SharedPayload?, onBack: () -> U
         ChoiceChips(Choices.momentum, momentum, { momentum = it })
         Spacer(Modifier.height(6.dp))
         Field("Tags", tags, { tags = it }, placeholder = "comma separated, e.g. audio, meme, ramadan")
-        if (tried && !valid) Text("Add the trend and where you saw it.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        if (tried && !valid) Text(t("Add the trend and where you saw it."), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         SubmitButton("Save trend", submit.busy, submit.progress) {
             tried = true
             if (valid) onSubmit(

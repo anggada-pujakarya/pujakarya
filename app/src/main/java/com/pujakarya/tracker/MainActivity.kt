@@ -1,5 +1,6 @@
 package com.pujakarya.tracker
 
+import com.pujakarya.tracker.ui.t
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -14,7 +15,18 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.TrendingUp
 import androidx.compose.material.icons.outlined.CollectionsBookmark
@@ -88,7 +100,14 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) handleShare(intent)
-        setContent { PujakaryaTheme { App(vm) } }
+        setContent {
+            val scale by vm.textScale.collectAsStateWithLifecycle()
+            val density = LocalDensity.current
+            // In-app text size, on top of the phone's own font size setting.
+            CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale * scale)) {
+                PujakaryaTheme { App(vm) }
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -161,7 +180,7 @@ private fun App(vm: AppViewModel) {
         else -> if (showConnection) {
             ConnectionScreen(backendUrl, onBack = { showConnection = false }, onSave = vm::saveBackendUrl, onReset = vm::resetBackendUrl, onTest = { vm.testBackend() })
         } else {
-            SignInScreen(a, onGoogle = { vm.signInWithGoogle() }, onPassword = { id, pw -> vm.signInWithPassword(id, pw) }, onOpenConnection = { showConnection = true })
+            SignInScreen(a, onGoogle = { vm.signInWithGoogle() }, onPassword = { id, pw -> vm.signInWithPassword(id, pw) }, onOpenConnection = { showConnection = true }, onLanguage = vm::setLanguage)
         }
     }
 }
@@ -176,6 +195,8 @@ private fun MainShell(vm: AppViewModel, auth: AuthState.SignedIn, update: Update
     val submit by vm.submit.collectAsStateWithLifecycle()
     val shared by vm.shared.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+    val textScale by vm.textScale.collectAsStateWithLifecycle()
+    val wide = LocalConfiguration.current.screenWidthDp >= 600
     val backStack by nav.currentBackStackEntryAsState()
     val route = backStack?.destination?.route
     var sharedChoice by remember { mutableStateOf<SharedPayload?>(null) }
@@ -188,14 +209,14 @@ private fun MainShell(vm: AppViewModel, auth: AuthState.SignedIn, update: Update
     sharedChoice?.let { payload ->
         AlertDialog(
             onDismissRequest = { sharedChoice = null },
-            title = { Text("Save to PUJAKARYA", style = MaterialTheme.typography.headlineSmall) },
-            text = { Text(if (payload.uris.isNotEmpty()) "Save ${payload.uris.size} file(s) as…" else "Save this link as…") },
+            title = { Text(t("Save to PUJAKARYA"), style = MaterialTheme.typography.headlineSmall) },
+            text = { Text(if (payload.uris.isNotEmpty()) t("Save {0} file(s) as…", payload.uris.size) else t("Save this link as…")) },
             confirmButton = {
-                TextButton(onClick = { pendingShare = payload; sharedChoice = null; nav.navigate("refs/new") }) { Text("Reference") }
+                TextButton(onClick = { pendingShare = payload; sharedChoice = null; nav.navigate("refs/new") }) { Text(t("Reference")) }
             },
             dismissButton = {
                 if (payload.uris.isEmpty()) {
-                    TextButton(onClick = { pendingShare = payload; sharedChoice = null; nav.navigate("trends/new") }) { Text("Trend I spotted") }
+                    TextButton(onClick = { pendingShare = payload; sharedChoice = null; nav.navigate("trends/new") }) { Text(t("Trend I spotted")) }
                 }
             },
         )
@@ -205,14 +226,14 @@ private fun MainShell(vm: AppViewModel, auth: AuthState.SignedIn, update: Update
         snackbarHost = { SnackbarHost(snackbar) },
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            if (topDestinations.any { it.route == route }) {
+            if (!wide && topDestinations.any { it.route == route }) {
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                     topDestinations.forEach { d ->
                         NavigationBarItem(
                             selected = route == d.route,
                             onClick = { nav.goTop(d.route) },
                             icon = { Icon(d.icon, null) },
-                            label = { Text(d.label, style = MaterialTheme.typography.labelSmall) },
+                            label = { Text(t(d.label), style = MaterialTheme.typography.labelSmall) },
                             colors = NavigationBarItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.secondaryContainer),
                         )
                     }
@@ -220,7 +241,23 @@ private fun MainShell(vm: AppViewModel, auth: AuthState.SignedIn, update: Update
             }
         },
     ) { pad ->
-        NavHost(nav, startDestination = "home", modifier = Modifier.padding(pad)) {
+      Row(Modifier.padding(pad)) {
+        // Unfolded foldables and tablets: a side rail instead of the bottom bar.
+        if (wide) {
+            NavigationRail(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+                Spacer(Modifier.height(12.dp))
+                topDestinations.forEach { d ->
+                    NavigationRailItem(
+                        selected = route == d.route,
+                        onClick = { nav.goTop(d.route) },
+                        icon = { Icon(d.icon, null) },
+                        label = { Text(t(d.label), style = MaterialTheme.typography.labelSmall) },
+                        colors = NavigationRailItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.secondaryContainer),
+                    )
+                }
+            }
+        }
+        NavHost(nav, startDestination = "home", modifier = Modifier.weight(1f)) {
             composable("home") {
                 HomeScreen(
                     user = auth.user,
@@ -265,7 +302,14 @@ private fun MainShell(vm: AppViewModel, auth: AuthState.SignedIn, update: Update
                 }
             }
             composable("ideas") {
-                IdeasScreen(tabs.getValue(RecordTab.IDEAS), quota, onRefresh = { vm.refresh(RecordTab.IDEAS) }, onNew = { nav.navigate("ideas/new") })
+                IdeasScreen(
+                    tabs.getValue(RecordTab.IDEAS), quota,
+                    canApprove = auth.user.role == "Super Admin",
+                    submit = submit,
+                    onRefresh = { vm.refresh(RecordTab.IDEAS) },
+                    onNew = { nav.navigate("ideas/new") },
+                    onApprove = { ids, done -> vm.approveIdeas(ids, done) },
+                )
             }
             composable("ideas/new") {
                 IdeaFormScreen(submit, onBack = { nav.popBackStack() }) { values, files ->
@@ -295,6 +339,9 @@ private fun MainShell(vm: AppViewModel, auth: AuthState.SignedIn, update: Update
                     user = auth.user,
                     backendUrl = backendUrl,
                     update = update,
+                    textScale = textScale,
+                    onLanguage = vm::setLanguage,
+                    onTextScale = vm::setTextScale,
                     onBack = { nav.popBackStack() },
                     onChangePassword = { nav.navigate("password") },
                     onOpenTeam = { nav.navigate("team") },
@@ -315,6 +362,7 @@ private fun MainShell(vm: AppViewModel, auth: AuthState.SignedIn, update: Update
                 TeamScreen(team, onBack = { nav.popBackStack() }, onLoad = { vm.loadTeam(it) })
             }
         }
+      }
     }
 }
 

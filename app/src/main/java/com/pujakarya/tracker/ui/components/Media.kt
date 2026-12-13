@@ -40,6 +40,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.pujakarya.tracker.ui.t
 
 const val MB = 1024L * 1024L
 
@@ -69,8 +70,7 @@ fun MediaPicker(
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { uris ->
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
         val tooBig = if (maxBytes == null) emptyList() else uris.filter { fileSize(context, it) > maxBytes }
-        rejected = if (tooBig.isEmpty()) null else
-            "${tooBig.size} file${if (tooBig.size > 1) "s were" else " was"} over ${maxBytes!! / MB} MB and left out."
+        rejected = if (tooBig.isEmpty()) null else t("{0} file(s) over {1} MB were left out.", tooBig.size, maxBytes!! / MB)
         onChange((media + (uris - tooBig.toSet())).distinct())
     }
     Column {
@@ -88,8 +88,8 @@ fun MediaPicker(
             Icon(Icons.Outlined.AddPhotoAlternate, null)
             Spacer(Modifier.width(8.dp))
             Text(
-                when (kind) { "Image" -> "Choose images"; "Video" -> "Choose videos"; else -> "Attach images or videos" } +
-                    (maxBytes?.let { " (max ${it / MB} MB each)" } ?: ""),
+                t(when (kind) { "Image" -> "Choose images"; "Video" -> "Choose videos"; else -> "Attach images or videos" }) +
+                    (maxBytes?.let { t(" (max {0} MB each)", it / MB) } ?: ""),
             )
         }
         rejected?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
@@ -103,12 +103,12 @@ fun MediaPicker(
                             AsyncImage(model = uri, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                         }
                         IconButton(onClick = { onChange(media - uri) }, modifier = Modifier.align(Alignment.TopEnd).size(28.dp)) {
-                            Icon(Icons.Outlined.Close, "Remove", tint = MaterialTheme.colorScheme.onSurface)
+                            Icon(Icons.Outlined.Close, t("Remove"), tint = MaterialTheme.colorScheme.onSurface)
                         }
                     }
                 }
             }
-            Row { TextButton(onClick = { onChange(emptyList()) }) { Text("Clear ${media.size} selected") } }
+            Row { TextButton(onClick = { onChange(emptyList()) }) { Text(t("Clear {0} selected", media.size)) } }
         }
     }
 }

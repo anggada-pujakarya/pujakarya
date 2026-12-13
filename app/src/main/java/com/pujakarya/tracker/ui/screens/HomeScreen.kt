@@ -1,5 +1,7 @@
 package com.pujakarya.tracker.ui.screens
 
+import com.pujakarya.tracker.ui.I18n
+import com.pujakarya.tracker.ui.t
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -11,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.CollectionsBookmark
@@ -74,22 +75,22 @@ fun HomeScreen(
     }
     val refsWeek = tabs.getValue(RecordTab.REFERENCES).rows.count { Records.parseDate(it["Submitted At"])?.isAfter(today.minusDays(7)) == true }
 
-    LazyColumn(Modifier.fillMaxWidth()) {
-        item {
+    AdaptiveList {
+        fullItem {
             Box(
                 Modifier.fillMaxWidth().padding(16.dp).clip(MaterialTheme.shapes.extraLarge).background(BrandGradient)
                     .padding(start = 22.dp, end = 8.dp, top = 18.dp, bottom = 22.dp),
             ) {
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("PUJAKARYA", style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.85f), modifier = Modifier.weight(1f))
-                        IconButton(onClick = onOpenSettings) { Icon(Icons.Outlined.Settings, "Settings", tint = Color.White) }
+                        Text(t("PUJAKARYA"), style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.85f), modifier = Modifier.weight(1f))
+                        IconButton(onClick = onOpenSettings) { Icon(Icons.Outlined.Settings, t("Settings"), tint = Color.White) }
                     }
                     Text(greeting() + ",", style = MaterialTheme.typography.titleMedium, color = Color.White.copy(alpha = 0.9f))
                     Text(user.name.substringBefore(' '), style = MaterialTheme.typography.displaySmall, color = Color.White)
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        today.format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", Locale.getDefault())),
+                        today.format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", I18n.locale)),
                         style = MaterialTheme.typography.bodyMedium,
                         color = Color.White.copy(alpha = 0.85f),
                     )
@@ -97,7 +98,7 @@ fun HomeScreen(
             }
         }
         if (update is UpdateState.Available || update is UpdateState.Ready || update is UpdateState.Downloading) {
-            item {
+            fullItem {
                 Surface(
                     color = MaterialTheme.colorScheme.secondaryContainer,
                     shape = MaterialTheme.shapes.medium,
@@ -105,15 +106,15 @@ fun HomeScreen(
                 ) {
                     Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Outlined.SystemUpdate, null)
-                        Text("A new version of the app is ready.", Modifier.weight(1f).padding(horizontal = 12.dp), style = MaterialTheme.typography.bodyMedium)
-                        TextButton(onClick = onShowUpdate) { Text("Update") }
+                        Text(t("A new version of the app is ready."), Modifier.weight(1f).padding(horizontal = 12.dp), style = MaterialTheme.typography.bodyMedium)
+                        TextButton(onClick = onShowUpdate) { Text(t("Update")) }
                     }
                 }
             }
         }
-        item { QuotaCard(quota, Modifier.padding(horizontal = 16.dp, vertical = 6.dp), onAdd = onNewIdea) }
+        fullItem { QuotaCard(quota, Modifier.padding(horizontal = 16.dp, vertical = 6.dp), onAdd = onNewIdea) }
         if (user.isAdmin) {
-            item {
+            fullItem {
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainerLowest,
                     shape = MaterialTheme.shapes.medium,
@@ -122,46 +123,46 @@ fun HomeScreen(
                     Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Outlined.Groups, null, tint = MaterialTheme.colorScheme.primary)
                         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                            Text("Team ideas today", style = MaterialTheme.typography.titleSmall)
-                            Text("See who has reached the daily quota", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(t("Team ideas today"), style = MaterialTheme.typography.titleSmall)
+                            Text(t("See who has reached the daily quota"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Text(user.role, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
                     }
                 }
             }
         }
-        item {
+        fullItem {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Stat("Trends today", trendsToday.size, Modifier.weight(1f))
-                Stat("Ideas · 7 days", ideasWeek, Modifier.weight(1f))
+                Stat(t("Trends today"), trendsToday.size, Modifier.weight(1f))
+                Stat(t("Ideas · 7 days"), ideasWeek, Modifier.weight(1f))
             }
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Stat("Content this month", contentMonth, Modifier.weight(1f))
-                Stat("References · 7 days", refsWeek, Modifier.weight(1f))
+                Stat(t("Content this month"), contentMonth, Modifier.weight(1f))
+                Stat(t("References · 7 days"), refsWeek, Modifier.weight(1f))
             }
         }
-        item { SectionLabel("Quick add", Modifier.padding(horizontal = 20.dp)) }
-        item {
+        fullItem { SectionLabel("Quick add", Modifier.padding(horizontal = 20.dp)) }
+        fullItem {
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Action("Log published content", Icons.Outlined.PostAdd, Modifier.weight(1f), onNewContent)
-                    Action("Share a reference", Icons.Outlined.CollectionsBookmark, Modifier.weight(1f), onNewReference)
+                    Action(t("Log published content"), Icons.Outlined.PostAdd, Modifier.weight(1f), onNewContent)
+                    Action(t("Share a reference"), Icons.Outlined.CollectionsBookmark, Modifier.weight(1f), onNewReference)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Action("Pitch an idea", Icons.Outlined.Lightbulb, Modifier.weight(1f), onNewIdea)
-                    Action("Log today's trend", Icons.Outlined.Bolt, Modifier.weight(1f), onNewTrend)
+                    Action(t("Pitch an idea"), Icons.Outlined.Lightbulb, Modifier.weight(1f), onNewIdea)
+                    Action(t("Log today's trend"), Icons.Outlined.Bolt, Modifier.weight(1f), onNewTrend)
                 }
             }
         }
-        item {
+        fullItem {
             Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                 SectionLabel("Spotted today", Modifier.weight(1f))
-                TextButton(onClick = onOpenTrends) { Text("All trends") }
+                TextButton(onClick = onOpenTrends) { Text(t("All trends")) }
             }
         }
         if (trendsToday.isEmpty()) {
-            item {
+            fullItem {
                 Text(
                     "No trends logged yet today. Be the first to share what you found.",
                     style = MaterialTheme.typography.bodyMedium,
@@ -171,27 +172,27 @@ fun HomeScreen(
             }
         }
         items(trendsToday.take(5).size) { i ->
-            val t = trendsToday[i]
+            val tr = trendsToday[i]
             RecordCard(
-                title = t["Topic"],
-                meta = listOf(t["Platform"], t.by).filter { it.isNotBlank() }.joinToString(" · "),
-                body = t["Description"],
-                badge = t["Momentum"].ifBlank { null },
+                title = tr["Topic"],
+                meta = listOf(tr["Platform"], tr.by).filter { it.isNotBlank() }.joinToString(" · "),
+                body = tr["Description"],
+                badge = tr["Momentum"].ifBlank { null },
                 icon = Icons.AutoMirrored.Outlined.TrendingUp,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp),
             )
         }
-        item { Spacer(Modifier.height(24.dp)) }
+        fullItem { Spacer(Modifier.height(24.dp)) }
     }
 }
 
 private fun greeting(): String {
     val h = LocalTime.now().hour
     return when {
-        h < 11 -> "Selamat pagi"
-        h < 15 -> "Selamat siang"
-        h < 18 -> "Selamat sore"
-        else -> "Selamat malam"
+        h < 11 -> t("Good morning")
+        h < 15 -> t("Good afternoon")
+        h < 18 -> t("Good evening")
+        else -> t("Good night")
     }
 }
 

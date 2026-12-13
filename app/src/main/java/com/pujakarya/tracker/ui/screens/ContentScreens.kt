@@ -1,5 +1,6 @@
 package com.pujakarya.tracker.ui.screens
 
+import com.pujakarya.tracker.ui.t
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,8 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Insights
@@ -71,17 +71,17 @@ fun ContentListScreen(
     val rows = content.rows.filter { platform.isBlank() || it["Platform"] == platform }
 
     Box(Modifier.fillMaxSize()) {
-        LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
-            item {
+        AdaptiveList {
+            fullItem {
                 ScreenHeader("Content", "Published content, logged as company records.") {
-                    IconButton(onClick = onRefresh) { Icon(Icons.Outlined.Refresh, "Refresh") }
+                    IconButton(onClick = onRefresh) { Icon(Icons.Outlined.Refresh, t("Refresh")) }
                 }
                 if (content.loading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp))
                 content.error?.let { ErrorBanner(it, onRefresh) }
                 ChoiceChips(Choices.platforms, platform, { platform = it }, Modifier.padding(horizontal = 16.dp), allowNone = true)
             }
             if (content.loaded && rows.isEmpty() && content.error == null) {
-                item { EmptyState("Nothing logged yet", "When a piece goes live, log it here so it becomes part of the company record.", "Log content", onNew) }
+                fullItem { EmptyState("Nothing logged yet", "When a piece goes live, log it here so it becomes part of the company record.", "Log content", onNew) }
             }
             items(rows, key = { it.id.ifBlank { "row${it.index}" } }) { row ->
                 val p = latest[row.id]
@@ -100,7 +100,7 @@ fun ContentListScreen(
         ExtendedFloatingActionButton(
             onClick = onNew,
             icon = { Icon(Icons.Outlined.Add, null) },
-            text = { Text("Log content") },
+            text = { Text(t("Log content")) },
             containerColor = MaterialTheme.colorScheme.primary,
             contentColor = MaterialTheme.colorScheme.onPrimary,
             modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
@@ -114,7 +114,7 @@ private fun MetricsLine(p: SheetRow) {
         listOf("Views", "Likes", "Comments", "Shares").forEach { k ->
             Column {
                 Text(compact(p.number(k)), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-                Text(k, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(t(k), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -141,21 +141,21 @@ fun ContentDetailScreen(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        if (row["Program / Campaign"].isNotBlank()) Text("Program: ${row["Program / Campaign"]}", style = MaterialTheme.typography.bodyMedium)
+        if (row["Program / Campaign"].isNotBlank()) Text(t("Program: {0}", row["Program / Campaign"]), style = MaterialTheme.typography.bodyMedium)
         if (row["Notes"].isNotBlank()) {
             Spacer(Modifier.height(8.dp))
             Text(row["Notes"], style = MaterialTheme.typography.bodyLarge)
         }
         Spacer(Modifier.height(6.dp))
-        Text("Logged by ${row.by} on ${row["Submitted At"]}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(t("Logged by {0} on {1}", row.by, row["Submitted At"]), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(Modifier.padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (row["URL"].isNotBlank()) {
                 OutlinedButton(onClick = { openUrl(context, row["URL"]) }) {
-                    Icon(Icons.AutoMirrored.Outlined.OpenInNew, null); Spacer(Modifier.padding(4.dp)); Text("Open post")
+                    Icon(Icons.AutoMirrored.Outlined.OpenInNew, null); Spacer(Modifier.padding(4.dp)); Text(t("Open post"))
                 }
             }
             OutlinedButton(onClick = onAddPerformance) {
-                Icon(Icons.Outlined.Insights, null); Spacer(Modifier.padding(4.dp)); Text("Update metrics")
+                Icon(Icons.Outlined.Insights, null); Spacer(Modifier.padding(4.dp)); Text(t("Update metrics"))
             }
         }
         SectionLabel("Performance history")
@@ -166,19 +166,19 @@ fun ContentDetailScreen(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
             ) {
                 Column(Modifier.padding(14.dp)) {
-                    Text("As of ${p["Metric Date"].ifBlank { p["Submitted At"] }}", style = MaterialTheme.typography.titleSmall)
+                    Text(t("As of {0}", p["Metric Date"].ifBlank { p["Submitted At"] }), style = MaterialTheme.typography.titleSmall)
                     Spacer(Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         listOf("Views", "Reach", "Likes", "Comments", "Shares", "Saves").forEach { k ->
                             Column {
                                 Text(compact(p.number(k)), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-                                Text(k, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(t(k), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
-                    if (p["Watch Time"].isNotBlank()) Text("Watch time: ${p["Watch Time"]}", style = MaterialTheme.typography.bodySmall)
+                    if (p["Watch Time"].isNotBlank()) Text(t("Watch time: {0}", p["Watch Time"]), style = MaterialTheme.typography.bodySmall)
                     if (p["Notes"].isNotBlank()) Text(p["Notes"], style = MaterialTheme.typography.bodySmall)
-                    Text("by ${p.by}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(t("by {0}", p.by), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -210,7 +210,7 @@ fun ContentFormScreen(submit: SubmitState, onBack: () -> Unit, onSubmit: (Map<St
         Field("Link to the post", url, { url = it }, keyboard = KeyboardType.Uri, placeholder = "https://")
         Field("Program / campaign", campaign, { campaign = it }, placeholder = "Optional")
         Field("Notes", notes, { notes = it }, singleLine = false, minLines = 3)
-        if (tried && !valid) Text("Add a title, platform and format.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        if (tried && !valid) Text(t("Add a title, platform and format."), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         SubmitButton("Save record", submit.busy, submit.progress) {
             tried = true
             if (valid) onSubmit(
