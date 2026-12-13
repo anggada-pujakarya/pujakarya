@@ -1,0 +1,67 @@
+name: Release
+
+# Push a tag like v1.2.0 to build a signed APK and publish it as a GitHub Release.
+# Installed apps check the latest release and offer the update in-app.
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read version from tag
+        id: version
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Tag must look like v1.2.3 (got $GITHUB_REF_NAME)"; exit 1
+          fi
+          echo "name=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Restore signing keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.PUJAKARYA_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::Secret PUJAKARYA_KEYSTORE_BASE64 is missing. See docs/SETUP.md."; exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+
+      - name: Build signed release APK
+        env:
+          PUJAKARYA_KEYSTORE_PATH: ${{ runner.temp }}/release.jks
+          PUJAKARYA_KEYSTORE_PASSWORD: ${{ secrets.PUJAKARYA_KEYSTORE_PASSWORD }}
+          PUJAKARYA_KEY_ALIAS: ${{ secrets.PUJAKARYA_KEY_ALIAS }}
+          PUJAKARYA_KEY_PASSWORD: ${{ secrets.PUJAKARYA_KEY_PASSWORD }}
+          PUJAKARYA_BACKEND_URL: ${{ vars.PUJAKARYA_BACKEND_URL }}
+        run: ./gradlew --no-daemon assembleRelease -PappVersionName=${{ steps.version.outputs.name }}
+
+      - name: Verify signature
+        run: |
+          APK=app/build/outputs/apk/release/app-release.apk
+          test -f "$APK" || { echo "::error::Release APK is unsigned or missing"; ls -R app/build/outputs/apk; exit 1; }
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify --print-certs "$APK"
+          cp "$APK" "pujakarya-v${{ steps.version.outputs.name }}.apk"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: pujakarya-v${{ steps.version.outputs.name }}.apk
+          generate_release_notes: true
+
+      - name: Clean up keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"

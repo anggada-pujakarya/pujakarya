@@ -1,0 +1,436 @@
+package com.pujakarya.tracker
+
+import com.pujakarya.tracker.ui.t
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.content.ContextCompat
+import android.net.Uri
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.SystemBarStyle
+import android.graphics.Color
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.TrendingUp
+import androidx.compose.material.icons.outlined.CollectionsBookmark
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Lightbulb
+import androidx.compose.material.icons.outlined.PlayCircle
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.IntentCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import com.pujakarya.tracker.data.RecordTab
+import com.pujakarya.tracker.data.UploadPurpose
+import com.pujakarya.tracker.ui.AppViewModel
+import com.pujakarya.tracker.ui.AuthState
+import com.pujakarya.tracker.ui.SharedPayload
+import com.pujakarya.tracker.ui.UpdateState
+import com.pujakarya.tracker.ui.screens.ContentDetailScreen
+import com.pujakarya.tracker.ui.screens.ContentFormScreen
+import com.pujakarya.tracker.ui.screens.ContentListScreen
+import com.pujakarya.tracker.ui.screens.HomeScreen
+import com.pujakarya.tracker.ui.screens.ChangePasswordScreen
+import com.pujakarya.tracker.ui.screens.ConnectionScreen
+import com.pujakarya.tracker.ui.screens.TeamScreen
+import com.pujakarya.tracker.ui.screens.IdeaDetailScreen
+import com.pujakarya.tracker.ui.screens.IdeaFormScreen
+import com.pujakarya.tracker.ui.screens.IdeasScreen
+import com.pujakarya.tracker.ui.screens.PerformanceFormScreen
+import com.pujakarya.tracker.ui.screens.ReferenceFormScreen
+import com.pujakarya.tracker.ui.screens.ReferencesScreen
+import com.pujakarya.tracker.ui.screens.SettingsScreen
+import com.pujakarya.tracker.ui.screens.SignInScreen
+import com.pujakarya.tracker.ui.screens.TrendFormScreen
+import com.pujakarya.tracker.ui.screens.TrendsScreen
+import com.pujakarya.tracker.ui.screens.UpdateDialog
+import com.pujakarya.tracker.ui.theme.PujakaryaTheme
+
+class MainActivity : ComponentActivity() {
+
+    companion object {
+        /** Route to open on launch, e.g. from the daily reminder notification. */
+        const val EXTRA_OPEN = "open"
+    }
+
+    private val vm: AppViewModel by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        if (savedInstanceState == null) handleShare(intent)
+        setContent {
+            val scale by vm.textScale.collectAsStateWithLifecycle()
+            val theme by vm.theme.collectAsStateWithLifecycle()
+            val systemFont by vm.systemFont.collectAsStateWithLifecycle()
+            val dark = theme == "dark" || (theme == "system" && isSystemInDarkTheme())
+            LaunchedEffect(dark) {
+                // Status/navigation bar icons follow the app's theme, not just the phone's.
+                val style = if (dark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+            }
+            val density = LocalDensity.current
+            // In-app text size, on top of the phone's own font size setting.
+            CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale * scale)) {
+                PujakaryaTheme(theme = theme, systemFont = systemFont) { App(vm) }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleShare(intent)
+    }
+
+    private fun handleShare(intent: Intent?) {
+        if (intent == null) return
+        intent.getStringExtra(EXTRA_OPEN)?.let { vm.openRoute = it; return }
+        val uris = when (intent.action) {
+            Intent.ACTION_SEND -> listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
+            Intent.ACTION_SEND_MULTIPLE -> IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
+            else -> return
+        }
+        val text = listOfNotNull(intent.getStringExtra(Intent.EXTRA_SUBJECT), intent.getStringExtra(Intent.EXTRA_TEXT))
+            .joinToString("\n").ifBlank { null }
+        if (text != null || uris.isNotEmpty()) vm.onShared(SharedPayload(text, uris))
+    }
+}
+
+private data class TopDest(val route: String, val label: String, val icon: ImageVector)
+
+private val topDestinations = listOf(
+    TopDest("home", "Home", Icons.Outlined.Home),
+    TopDest("content", "Content", Icons.Outlined.PlayCircle),
+    TopDest("ideas", "Ideas", Icons.Outlined.Lightbulb),
+    TopDest("refs", "References", Icons.Outlined.CollectionsBookmark),
+    TopDest("trends", "Trends", Icons.AutoMirrored.Outlined.TrendingUp),
+)
+
+@Composable
+private fun App(vm: AppViewModel) {
+    val context = LocalContext.current
+    val auth by vm.auth.collectAsStateWithLifecycle()
+    val update by vm.update.collectAsStateWithLifecycle()
+    var updateHidden by rememberSaveable { mutableStateOf(false) }
+
+    val authLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        vm.onGoogleResult(result.data)
+    }
+    val backendUrl by vm.backendUrl.collectAsStateWithLifecycle()
+    val submit by vm.submit.collectAsStateWithLifecycle()
+    var showConnection by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        vm.pendingAuth.collect { pi -> authLauncher.launch(IntentSenderRequest.Builder(pi.intentSender).build()) }
+    }
+
+    if (!updateHidden) {
+        UpdateDialog(
+            state = update,
+            currentVersion = vm.updates.currentVersion,
+            onDownload = { vm.downloadUpdate(it) },
+            onInstall = { file -> context.startActivity(vm.installIntent(file)) },
+            onSkip = { vm.skipUpdate(it) },
+            onDismiss = { updateHidden = true },
+        )
+    }
+    val showUpdate = { updateHidden = false }
+
+    when (val a = auth) {
+        is AuthState.SignedIn -> if (a.user.mustChangePassword) {
+            ChangePasswordScreen(a.user, forced = true, submit = submit, onBack = null, onSignOut = { vm.signOut() }) { old, new ->
+                vm.changePassword(old, new) {}
+            }
+        } else {
+            NotificationPermission(a.user.quotaExempt)
+            MainShell(vm, a, update, showUpdate)
+        }
+        else -> if (showConnection) {
+            ConnectionScreen(backendUrl, onBack = { showConnection = false }, onSave = vm::saveBackendUrl, onReset = vm::resetBackendUrl, onTest = { vm.testBackend() })
+        } else {
+            SignInScreen(a, onGoogle = { vm.signInWithGoogle() }, onPassword = { id, pw -> vm.signInWithPassword(id, pw) }, onOpenConnection = { showConnection = true }, onLanguage = vm::setLanguage)
+        }
+    }
+}
+
+@Composable
+private fun MainShell(vm: AppViewModel, auth: AuthState.SignedIn, update: UpdateState, showUpdate: () -> Unit) {
+    val nav = rememberNavController()
+    val tabs by vm.tabs.collectAsStateWithLifecycle()
+    val quota by vm.quota.collectAsStateWithLifecycle()
+    val team by vm.team.collectAsStateWithLifecycle()
+    val backendUrl by vm.backendUrl.collectAsStateWithLifecycle()
+    val submit by vm.submit.collectAsStateWithLifecycle()
+    val shared by vm.shared.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    val textScale by vm.textScale.collectAsStateWithLifecycle()
+    val theme by vm.theme.collectAsStateWithLifecycle()
+    val systemFont by vm.systemFont.collectAsStateWithLifecycle()
+    val wide = LocalConfiguration.current.screenWidthDp >= 600
+    val backStack by nav.currentBackStackEntryAsState()
+    val route = backStack?.destination?.route
+    var sharedChoice by remember { mutableStateOf<SharedPayload?>(null) }
+
+    LaunchedEffect(Unit) { vm.messages.collect { snackbar.showSnackbar(it) } }
+    LaunchedEffect(Unit) { vm.openRoute?.let { vm.openRoute = null; nav.navigate(it) } }
+    LaunchedEffect(shared) { shared?.let { sharedChoice = vm.consumeShared() } }
+
+    // Something was shared into the app: ask whether it's a reference or a trend finding.
+    sharedChoice?.let { payload ->
+        AlertDialog(
+            onDismissRequest = { sharedChoice = null },
+            title = { Text(t("Save to PUJAKARYA"), style = MaterialTheme.typography.headlineSmall) },
+            text = { Text(if (payload.uris.isNotEmpty()) t("Save {0} file(s) as…", payload.uris.size) else t("Save this link as…")) },
+            confirmButton = {
+                TextButton(onClick = { pendingShare = payload; sharedChoice = null; nav.navigate("refs/new") }) { Text(t("Reference")) }
+            },
+            dismissButton = {
+                if (payload.uris.isEmpty()) {
+                    TextButton(onClick = { pendingShare = payload; sharedChoice = null; nav.navigate("trends/new") }) { Text(t("Trend I spotted")) }
+                }
+            },
+        )
+    }
+
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
+        containerColor = MaterialTheme.colorScheme.background,
+        bottomBar = {
+            if (!wide && topDestinations.any { it.route == route }) {
+                NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+                    topDestinations.forEach { d ->
+                        NavigationBarItem(
+                            selected = route == d.route,
+                            onClick = { nav.goTop(d.route) },
+                            icon = { Icon(d.icon, null) },
+                            label = { Text(t(d.label), style = MaterialTheme.typography.labelSmall) },
+                            colors = NavigationBarItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.secondaryContainer),
+                        )
+                    }
+                }
+            }
+        },
+    ) { pad ->
+      Row(Modifier.padding(pad)) {
+        // Unfolded foldables and tablets: a side rail instead of the bottom bar.
+        if (wide) {
+            NavigationRail(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+                Spacer(Modifier.height(12.dp))
+                topDestinations.forEach { d ->
+                    NavigationRailItem(
+                        selected = route == d.route,
+                        onClick = { nav.goTop(d.route) },
+                        icon = { Icon(d.icon, null) },
+                        label = { Text(t(d.label), style = MaterialTheme.typography.labelSmall) },
+                        colors = NavigationRailItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.secondaryContainer),
+                    )
+                }
+            }
+        }
+        NavHost(nav, startDestination = "home", modifier = Modifier.weight(1f)) {
+            composable("home") {
+                HomeScreen(
+                    user = auth.user,
+                    quota = quota,
+                    tabs = tabs,
+                    update = update,
+                    onOpenTeam = { nav.navigate("team") },
+                    onOpenSettings = { nav.navigate("settings") },
+                    onNewContent = { nav.navigate("content/new") },
+                    onNewReference = { nav.navigate("refs/new") },
+                    onNewIdea = { nav.navigate("ideas/new") },
+                    onNewTrend = { nav.navigate("trends/new") },
+                    onOpenTrends = { nav.goTop("trends") },
+                    onShowUpdate = showUpdate,
+                )
+            }
+            composable("content") {
+                ContentListScreen(
+                    tabs.getValue(RecordTab.CONTENT), tabs.getValue(RecordTab.PERFORMANCE),
+                    onRefresh = { vm.refresh(RecordTab.CONTENT); vm.refresh(RecordTab.PERFORMANCE) },
+                    onNew = { nav.navigate("content/new") },
+                    onOpen = { id -> nav.navigate("content/view/$id") },
+                )
+            }
+            composable("content/new") {
+                ContentFormScreen(submit, tabs.getValue(RecordTab.IDEAS), "", onBack = { nav.popBackStack() }) { values ->
+                    vm.submit(RecordTab.CONTENT, values) { vm.refresh(RecordTab.IDEAS); nav.popBackStack() }
+                }
+            }
+            composable("content/new/{idea}") { entry ->
+                ContentFormScreen(submit, tabs.getValue(RecordTab.IDEAS), entry.arguments?.getString("idea").orEmpty(), onBack = { nav.popBackStack() }) { values ->
+                    vm.submit(RecordTab.CONTENT, values) { vm.refresh(RecordTab.IDEAS); nav.popBackStack() }
+                }
+            }
+            composable("content/view/{id}") { entry ->
+                val id = entry.arguments?.getString("id").orEmpty()
+                ContentDetailScreen(
+                    id, tabs.getValue(RecordTab.CONTENT), tabs.getValue(RecordTab.PERFORMANCE),
+                    onBack = { nav.popBackStack() },
+                    onAddPerformance = { nav.navigate("content/metrics/$id") },
+                    onOpenIdea = { nav.navigate("ideas/view/$it") },
+                    ideaTitle = { ideaId -> tabs.getValue(RecordTab.IDEAS).rows.firstOrNull { it.id == ideaId }?.get("Title") ?: ideaId },
+                )
+            }
+            composable("content/metrics/{id}") { entry ->
+                val id = entry.arguments?.getString("id").orEmpty()
+                PerformanceFormScreen(id, tabs.getValue(RecordTab.CONTENT), submit, onBack = { nav.popBackStack() }) { values ->
+                    vm.submit(RecordTab.PERFORMANCE, values) { nav.popBackStack() }
+                }
+            }
+            composable("ideas") {
+                IdeasScreen(
+                    tabs.getValue(RecordTab.IDEAS), quota,
+                    canApprove = auth.user.role == "Super Admin",
+                    submit = submit,
+                    onRefresh = { vm.refresh(RecordTab.IDEAS) },
+                    onNew = { nav.navigate("ideas/new") },
+                    onOpen = { nav.navigate("ideas/view/$it") },
+                    onApprove = { ids, done -> vm.approveIdeas(ids, done) },
+                )
+            }
+            composable("ideas/view/{id}") { entry ->
+                val id = entry.arguments?.getString("id").orEmpty()
+                IdeaDetailScreen(
+                    id = id,
+                    ideas = tabs.getValue(RecordTab.IDEAS),
+                    content = tabs.getValue(RecordTab.CONTENT),
+                    performance = tabs.getValue(RecordTab.PERFORMANCE),
+                    role = auth.user.role,
+                    submit = submit,
+                    onBack = { nav.popBackStack() },
+                    onOpenContent = { nav.navigate("content/view/$it") },
+                    onLogContent = { nav.navigate("content/new/$id") },
+                    onSetStatus = { status, note -> vm.setIdeaStatus(listOf(id), status, note) {} },
+                )
+            }
+            composable("ideas/new") {
+                val topicOptions by vm.topics.collectAsStateWithLifecycle()
+                IdeaFormScreen(submit, topicOptions.map { it.first }, onBack = { nav.popBackStack() }) { values, files ->
+                    vm.submit(RecordTab.IDEAS, values, files, purpose = UploadPurpose.IDEA) { nav.popBackStack() }
+                }
+            }
+            composable("refs") {
+                ReferencesScreen(tabs.getValue(RecordTab.REFERENCES), onRefresh = { vm.refresh(RecordTab.REFERENCES) }, onNew = { nav.navigate("refs/new") })
+            }
+            composable("refs/new") {
+                val payload = remember { takePendingShare() }
+                ReferenceFormScreen(submit, payload, onBack = { nav.popBackStack() }) { values, files ->
+                    vm.submit(RecordTab.REFERENCES, values, files) { nav.popBackStack() }
+                }
+            }
+            composable("trends") {
+                TrendsScreen(tabs.getValue(RecordTab.TRENDS), onRefresh = { vm.refresh(RecordTab.TRENDS) }, onNew = { nav.navigate("trends/new") })
+            }
+            composable("trends/new") {
+                val payload = remember { takePendingShare() }
+                TrendFormScreen(submit, payload, onBack = { nav.popBackStack() }) { values ->
+                    vm.submit(RecordTab.TRENDS, values) { nav.popBackStack() }
+                }
+            }
+            composable("settings") {
+                SettingsScreen(
+                    user = auth.user,
+                    backendUrl = backendUrl,
+                    update = update,
+                    textScale = textScale,
+                    onLanguage = vm::setLanguage,
+                    onTextScale = vm::setTextScale,
+                    theme = theme,
+                    systemFont = systemFont,
+                    onTheme = vm::setTheme,
+                    onSystemFont = vm::setSystemFont,
+                    onBack = { nav.popBackStack() },
+                    onChangePassword = { nav.navigate("password") },
+                    onOpenTeam = { nav.navigate("team") },
+                    onSaveBackend = vm::saveBackendUrl,
+                    onResetBackend = vm::resetBackendUrl,
+                    onTestBackend = { vm.testBackend() },
+                    onCheckUpdate = { vm.checkForUpdate() },
+                    onShowUpdate = showUpdate,
+                    onSignOut = { vm.signOut() },
+                )
+            }
+            composable("password") {
+                ChangePasswordScreen(auth.user, forced = false, submit = submit, onBack = { nav.popBackStack() }, onSignOut = { vm.signOut() }) { old, new ->
+                    vm.changePassword(old, new) { nav.popBackStack() }
+                }
+            }
+            composable("team") {
+                TeamScreen(team, onBack = { nav.popBackStack() }, onLoad = { vm.loadTeam(it) })
+            }
+        }
+      }
+    }
+}
+
+/** Hand-off for a shared payload from the chooser dialog to the form that opens next. */
+private var pendingShare: SharedPayload? = null
+private fun takePendingShare(): SharedPayload? = pendingShare.also { pendingShare = null }
+
+private fun NavHostController.goTop(route: String) = navigate(route) {
+    popUpTo(graph.findStartDestination().id) { saveState = true }
+    launchSingleTop = true
+    restoreState = true
+}
+
+
+/** Android 13+ needs permission before the daily reminder can appear in the notification shade. Asked once. */
+@Composable
+private fun NotificationPermission(exempt: Boolean) {
+    if (exempt || Build.VERSION.SDK_INT < 33) return
+    val context = LocalContext.current
+    val app = context.applicationContext as PujakaryaApp
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(Unit) {
+        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        if (!granted && !app.settings.askedNotifications) {
+            app.settings.askedNotifications = true
+            launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+}

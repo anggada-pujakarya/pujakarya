@@ -1,0 +1,195 @@
+# PUJAKARYA app setup
+
+You only need **free** services. Everything below is done once by the admin.
+It takes about 30–45 minutes the first time.
+
+| What | Where | Cost |
+|---|---|---|
+| Records (Sheet) and uploads (Drive) | Your Google account | Free (Drive storage counts against your 15 GB, or your Workspace quota) |
+| Backend that writes to the Sheet / Drive | Google Apps Script, bound to the Sheet | Free |
+| "Sign in with Google" | Google Cloud project with one OAuth client | Free |
+| APK builds, releases and in-app updates | GitHub Actions + GitHub Releases (public repo) | Free |
+| Daily reminder notifications | On the phone (Android WorkManager) | Free |
+
+---
+
+## 1. Create the Google Sheet and Drive folders
+
+1. In Google Drive, create a folder, e.g. **PUJAKARYA App**.
+2. Inside it, create a Google Sheet called **PUJAKARYA Records**. Don't add tabs; the backend creates them.
+3. Create the upload folders. One is enough, more are optional:
+   - **References** (required): links shared as images/videos land here.
+   - **Images**, **Videos** (optional): if set, references are split by type.
+   - **Idea attachments** (optional): images/videos attached to ideas.
+4. Copy each folder's ID from its URL: `https://drive.google.com/drive/folders/`**`THIS_PART`**.
+
+The files are owned by your account. Employees do **not** need access to the Sheet or the folders.
+If you want employees to open uploaded files from the app, share the folders with them as **Viewer**.
+
+## 2. Install the backend (Google Apps Script)
+
+1. Open the Sheet → **Extensions → Apps Script**.
+2. Replace the contents of `Code.gs` with [`backend/Code.gs`](../backend/Code.gs) from this repo.
+3. Click the gear (**Project Settings**) → tick **Show "appsscript.json" manifest file** → open `appsscript.json` and replace it with [`backend/appsscript.json`](../backend/appsscript.json).
+4. Still in **Project Settings → Script properties**, add:
+
+   | Property | Value |
+   |---|---|
+   | `SUPER_ADMINS` | Your email(s), comma-separated. Super Admins see the team overview and have **no daily idea quota**. |
+   | `REFERENCES_FOLDER_ID` | ID of the References folder |
+   | `IMAGES_FOLDER_ID` | *(optional)* |
+   | `VIDEOS_FOLDER_ID` | *(optional)* |
+   | `IDEAS_FOLDER_ID` | *(optional)* ID of the Idea attachments folder |
+   | `DAILY_IDEA_QUOTA` | *(optional)* defaults to `5` |
+   | `WEEKLY_IDEA_QUOTA` | *(optional)* defaults to `35` |
+   | `WEEKLY_REMINDER_MAX` | *(optional)* defaults to `25`: the Friday 16:00 reminder goes only to people with this many ideas **or fewer** that week |
+   | `WEEKLY_DEADLINE` | *(optional)* defaults to `FRI 19:00` (Jakarta time). A week runs from one deadline to the next, so ideas sent after Friday 19:00 count toward the next week |
+   | `BACKUP_FOLDER_ID` | *(optional, recommended)* Drive folder for the daily backup copy of the Sheet |
+   | `BACKUP_KEEP` | *(optional)* how many daily backups to keep, default `30` |
+   | `ALLOWED_GOOGLE_DOMAINS` | *(optional)* e.g. your company domain: anyone signing in with Google on that domain is added automatically as an Employee |
+   | `ANDROID_CLIENT_ID` | *(optional, recommended)* the Android OAuth client ID from step 4 |
+
+   These values stay private in your Google account. **Never** put emails or passwords in this public repo.
+5. Click **Deploy → New deployment** → type **Web app**:
+   - Execute as: **Me**
+   - Who has access: **Anyone** (the app does its own sign-in check; without this the phone can't reach it)
+   - Click **Deploy**, approve the permissions (Google shows an "unverified app" warning for your own script: **Advanced → Go to … (unsafe)** is expected here).
+6. Copy the **Web app URL** (ends in `/exec`). This is the *backend URL*.
+7. Back in the Sheet, reload the page. A **PUJAKARYA** menu appears → **Set up tabs**. You'll now see the tabs
+   Content, Performance, References, Ideas, Trends, Users and Topics (plus a hidden `_Sessions` tab).
+   The **Topics** tab holds the idea topic tags (24 common social-media categories, in English and Indonesian).
+   Add a row to add a tag, set **Active** to `FALSE` to hide one, and use **Order** to sort them. Apps pick up the
+   change the next time they sign in or reopen. Keep *Others* so people can type their own.
+
+8. **Backups:** create a Drive folder such as *PUJAKARYA Backups*, put its ID in `BACKUP_FOLDER_ID`, then in the Sheet choose
+   **PUJAKARYA → Turn on daily backup (02:00)** (approve the extra permission once). **PUJAKARYA → Back up now** makes a copy
+   on demand. The newest 30 copies are kept; older ones go to the Drive trash.
+
+> When you change `Code.gs` later: **Deploy → Manage deployments → ✏️ → Version: New version → Deploy**.
+> The URL stays the same.
+
+## 3. Add employees
+
+In the **Users** tab, add one row per person:
+
+| Employee ID | Name | Email | Role | Active |
+|---|---|---|---|---|
+| EMP001 | Full name | their Google email (optional) | Employee / Admin / Super Admin | TRUE |
+
+- **Google sign-in** works for anyone whose email is in this tab (or on an `ALLOWED_GOOGLE_DOMAINS` domain).
+- **Employee ID + password**: in the Sheet, use **PUJAKARYA → Set password for a user…** and type a starting
+  password. Only a salted hash is stored. The app makes the person choose their own password at first sign-in.
+  Share the starting password privately, one person at a time.
+- To block someone, set **Active** to `FALSE`.
+- Super Admins listed in `SUPER_ADMINS` don't need a row; one is created when they first sign in with Google.
+
+## 4. Google Sign-In (Google Cloud, free)
+
+Only needed for the "Sign in with Google" button. Employee ID + password works without it.
+
+1. Go to <https://console.cloud.google.com/> → create a project, e.g. **PUJAKARYA**.
+2. **APIs & Services → OAuth consent screen**: User type **External** (or **Internal** if you use Google Workspace).
+   App name *PUJAKARYA*, your support email. Scopes: only `openid`, `email`, `profile` (non-sensitive, no Google review needed).
+   For External apps in *Testing* mode, add each employee's Google email under **Test users**, or click **Publish app**
+   (with only these basic scopes, publishing needs no verification).
+3. **APIs & Services → Credentials → Create credentials → OAuth client ID → Android**:
+   - Package name: `com.pujakarya.tracker`
+   - SHA-1 certificate fingerprint: from your **release keystore** (step 5):
+     `keytool -list -v -keystore pujakarya-release.jks -alias pujakarya | grep SHA1`
+4. *(Optional)* Put the client ID (`…apps.googleusercontent.com`) in the script property `ANDROID_CLIENT_ID`.
+
+> Debug builds from CI are signed with a throwaway key, so Google sign-in only works in **release** builds,
+> unless you add a second Android client with the debug SHA-1 and package `com.pujakarya.tracker.debug`.
+
+## 5. Signing key and GitHub settings
+
+Android only installs an update if it's signed with **the same key** as the installed app. Create the key once
+and keep a backup somewhere safe (password manager). If it's lost, everyone must uninstall and reinstall.
+
+```bash
+keytool -genkeypair -v -keystore pujakarya-release.jks -alias pujakarya \
+  -keyalg RSA -keysize 4096 -validity 10000
+base64 -w0 pujakarya-release.jks > keystore.b64     # macOS: base64 -i pujakarya-release.jks -o keystore.b64
+```
+
+In GitHub: **repo → Settings → Secrets and variables → Actions**
+
+**Secrets** (encrypted, never visible in logs):
+
+| Name | Value |
+|---|---|
+| `PUJAKARYA_KEYSTORE_BASE64` | contents of `keystore.b64` |
+| `PUJAKARYA_KEYSTORE_PASSWORD` | keystore password |
+| `PUJAKARYA_KEY_ALIAS` | `pujakarya` |
+| `PUJAKARYA_KEY_PASSWORD` | key password |
+
+**Variables** tab:
+
+| Name | Value |
+|---|---|
+| `PUJAKARYA_BACKEND_URL` | the Apps Script `/exec` URL from step 2 |
+
+The backend URL ends up inside the public APK. That's fine: it does nothing without a valid sign-in.
+
+## 6. Publish a version (and update everyone's app)
+
+```bash
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+The **Release** workflow builds a signed APK and attaches it to a GitHub Release
+(`https://github.com/anggada-pujakarya/pujakarya/releases`). Each new tag must be a higher version (`v1.0.1`, `v1.1.0`, …).
+
+Installed apps check for a newer release at start-up (every 6 hours at most) and in **Settings → Check for updates**,
+then download and open the Android installer.
+
+## 7. Install on each phone
+
+1. On the phone, open the latest release page and download `pujakarya-vX.Y.Z.apk`.
+2. Android asks to **allow installs from this source** (the browser) → allow → Install.
+3. The first in-app update asks the same for **PUJAKARYA** → allow once; later updates are one tap.
+4. On Android 13+, allow **notifications** so the 19:00 idea reminder can appear.
+5. Some phones (Xiaomi, Oppo, Vivo, Realme, Samsung "sleeping apps") delay background work. In the app, open
+   **Settings → Background reminders → Allow background reminders**. On Xiaomi/Redmi also turn on **Autostart**
+   for PUJAKARYA (Settings → Apps → PUJAKARYA), and on Samsung remove it from **Sleeping apps**.
+6. Language and text size are in **Settings** (the language switch is also on the sign-in screen).
+
+### Idea quotas and timestamps
+
+Every record is stamped by the backend with the date and time in **Jakarta time (WIB)**, in the *Submitted At* column,
+so phone clocks don't matter. Admins can check any day in the app under **Team ideas** (◀ ▶ to change the day),
+or filter *Submitted At* in the Sheet.
+
+- Daily: 5 ideas (reminder at 19:00 WIB).
+- Weekly: 35 ideas from Friday 19:00 to the next Friday 19:00 WIB. On Friday at 16:00 WIB, anyone with **25 or fewer**
+  ideas that week gets a reminder to finish before 19:00; people with 26 or more don't.
+- Super Admins are exempt from both.
+
+### Idea pipeline
+
+Each idea has a **Status**: *New → Approved → In production → Published*, or *Rejected* with a note the submitter can read.
+Super Admins approve/reject; Admins can move ideas to *In production* or *Published*. When someone logs content
+**from an idea** (idea page → *Log content from this idea*, or *From idea* on the content form), the content gets the
+idea's ID, the idea is marked *Published*, and the idea page shows the content's latest performance.
+
+The Ideas tab has search (title, description, topics, people…) and filters for category, status, submitter and date range.
+
+### Approving ideas (Super Admins)
+
+Open **Ideas**, long-press or tick the ideas you like, and tap **Confirm**. The Ideas tab records
+`Status = Approved`, who approved it and when. The submitter's phone checks for approvals about every 30 minutes
+(and every time the app opens) and shows **"Your idea is good!: Let's see if we can make it~"**.
+Instant push would need Firebase Cloud Messaging (also free); this version avoids the extra setup.
+
+---
+
+### Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| "The backend didn't answer with data" | The deployment must be **Anyone** and the URL must end in `/exec`. |
+| "is not registered" on Google sign-in | Add the email to the Users tab, or set `ALLOWED_GOOGLE_DOMAINS`. |
+| Google sign-in shows a *developer error* | Package name or SHA-1 in the Cloud console doesn't match the installed APK. |
+| Upload says "No Drive folder is set up" | Set `REFERENCES_FOLDER_ID` in Script properties. |
+| "App not installed" during an update | The new APK was signed with a different key. Use the same keystore secrets. |
