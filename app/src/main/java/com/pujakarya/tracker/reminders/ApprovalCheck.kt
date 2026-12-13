@@ -57,8 +57,11 @@ object ApprovalCheck {
         val first = settings.approvalsSince == null
         val (approvals, now) = backend.myApprovals(settings.approvalsSince)
         if (now.isNotBlank()) settings.approvalsSince = now
+        val seen = settings.notifiedApprovals
+        val fresh = approvals.filter { it.id !in seen }
+        settings.notifiedApprovals = (seen + approvals.map { it.id }).toList().takeLast(300).toSet()
         if (first) return // don't replay old approvals on a fresh sign-in
-        approvals.forEach { notify(context, it.id, it.title) }
+        fresh.forEach { notify(context, it.id, it.title) }
     }
 
     private fun notify(context: Context, id: String, ideaTitle: String) {

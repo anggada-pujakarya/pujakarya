@@ -16,8 +16,13 @@ references, ideas and daily trends. Everything lands in one Google Sheet and Goo
   attachments up to 50 MB each.
 - **Daily idea quota**: everyone submits at least 5 ideas a day (Super Admins exempt), with progress in the app,
   a 19:00 reminder notification, and a team overview for admins.
+- **Idea approval**: Super Admins tick ideas and tap **Confirm**; the submitter gets a
+  "Your idea is good!" notification (checked about every 30 minutes and whenever the app opens).
 - **Trend tracker**: log what you spot each day, browse by date, and see the topics trending across the team this week.
 - **Sign-in**: Google account or employee ID + password (salted hashes, forced change of the starting password).
+- **English / Bahasa Indonesia** switch and six text sizes (Smallest to Largest).
+- **Phones, foldables and tablets**: one column on phones and the folded cover screen, a side rail and multi-column
+  lists when unfolded (e.g. Galaxy Z Fold), comfortable reading width for forms.
 - **In-app updates** from this repo's GitHub Releases.
 
 **How it fits together**

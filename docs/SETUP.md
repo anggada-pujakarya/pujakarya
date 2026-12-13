@@ -138,8 +138,17 @@ then download and open the Android installer.
 2. Android asks to **allow installs from this source** (the browser) → allow → Install.
 3. The first in-app update asks the same for **PUJAKARYA** → allow once; later updates are one tap.
 4. On Android 13+, allow **notifications** so the 19:00 idea reminder can appear.
-5. Some phones (Xiaomi, Oppo, Vivo, Samsung "sleeping apps") delay background work: set PUJAKARYA's battery mode
-   to **Unrestricted / No restrictions** so the reminder arrives on time.
+5. Some phones (Xiaomi, Oppo, Vivo, Realme, Samsung "sleeping apps") delay background work. In the app, open
+   **Settings → Background reminders → Allow background reminders**. On Xiaomi/Redmi also turn on **Autostart**
+   for PUJAKARYA (Settings → Apps → PUJAKARYA), and on Samsung remove it from **Sleeping apps**.
+6. Language and text size are in **Settings** (the language switch is also on the sign-in screen).
+
+### Approving ideas (Super Admins)
+
+Open **Ideas**, long-press or tick the ideas you like, and tap **Confirm**. The Ideas tab records
+`Status = Approved`, who approved it and when. The submitter's phone checks for approvals about every 30 minutes
+(and every time the app opens) and shows **"Your idea is good!: Let's see if we can make it~"**.
+Instant push would need Firebase Cloud Messaging (also free); this version avoids the extra setup.
 
 ---
 

@@ -458,7 +458,7 @@ function approveIdeas_(u, req) {
   } finally { lock.releaseLock(); }
 }
 
-/** Ideas by the signed-in person approved after [since] ("yyyy-MM-dd HH:mm"; empty = last 7 days). */
+/** Ideas by the signed-in person approved at or after [since] (the app drops ones it already announced) ("yyyy-MM-dd HH:mm"; empty = last 7 days). */
 function myApprovals_(u, req) {
   var since = String(req.since || Utilities.formatDate(new Date(Date.now() - 7 * 86400000), tz_(), 'yyyy-MM-dd HH:mm'));
   var me = userKey_(u).toLowerCase();
@@ -467,7 +467,7 @@ function myApprovals_(u, req) {
   var out = [];
   t.rows.forEach(function (r) {
     var at = cellText_(r[h.indexOf('Approved At')]);
-    if (at && at > since && String(r[h.indexOf('Submitted By')]).trim().toLowerCase() === me) {
+    if (at && at >= since && String(r[h.indexOf('Submitted By')]).trim().toLowerCase() === me) {
       out.push({ id: String(r[h.indexOf('ID')]), title: cellText_(r[h.indexOf('Title')]), approvedAt: at, approvedBy: cellText_(r[h.indexOf('Approved By')]) });
     }
   });
