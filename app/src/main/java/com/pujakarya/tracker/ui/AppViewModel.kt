@@ -7,6 +7,7 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.pujakarya.tracker.PujakaryaApp
+import com.pujakarya.tracker.data.Choices
 import com.pujakarya.tracker.data.NeedsSignInException
 import com.pujakarya.tracker.data.Quota
 import com.pujakarya.tracker.data.RecordTab
@@ -99,14 +100,33 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     /** A screen to open once signed in (set by the reminder notification). */
     var openRoute: String? = null
 
+    private val _topics = MutableStateFlow(app.settings.topics ?: Choices.defaultTopics)
+    val topics: StateFlow<List<Pair<String, String>>> = _topics.asStateFlow()
+
+    private fun applyTopics(list: List<Pair<String, String>>) {
+        _topics.value = list
+        I18n.extra = I18n.extra + list.toMap()
+    }
+
+    fun loadTopics() = viewModelScope.launch {
+        guarded { backend.topics() }.onSuccess { list ->
+            if (list.isNotEmpty()) {
+                app.settings.topics = list
+                applyTopics(list)
+            }
+        }
+    }
+
     val user: User? get() = (auth.value as? AuthState.SignedIn)?.user
 
     init {
+        applyTopics(_topics.value)
         val saved = app.settings.userJson?.let { runCatching { User.from(JSONObject(it)) }.getOrNull() }
         if (saved != null && app.settings.sessionToken != null) {
             _auth.value = AuthState.SignedIn(saved)
             refreshAll()
             refreshMe()
+            loadTopics()
         }
         autoCheckForUpdate()
     }
@@ -170,6 +190,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (s.user.quotaExempt) QuotaReminder.cancel(app) else QuotaReminder.schedule(app)
         ApprovalCheck.schedule(app)
         refreshAll()
+        loadTopics()
         checkApprovals()
     }
 
@@ -272,6 +293,21 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun setLanguage(lang: String) {
         app.settings.language = lang
         I18n.lang = lang
+    }
+
+    private val _theme = MutableStateFlow(app.settings.theme)
+    val theme: StateFlow<String> = _theme.asStateFlow()
+    private val _systemFont = MutableStateFlow(app.settings.systemFont)
+    val systemFont: StateFlow<Boolean> = _systemFont.asStateFlow()
+
+    fun setTheme(value: String) {
+        app.settings.theme = value
+        _theme.value = value
+    }
+
+    fun setSystemFont(value: Boolean) {
+        app.settings.systemFont = value
+        _systemFont.value = value
     }
 
     fun setTextScale(scale: Float) {

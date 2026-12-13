@@ -51,6 +51,21 @@ fun LanguageToggle(onChange: (String) -> Unit, modifier: Modifier = Modifier) {
     }
 }
 
+/** A segmented choice between a few (value, English label) options. */
+@Composable
+fun OptionRow(options: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit) {
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        options.forEachIndexed { i, (value, label) ->
+            SegmentedButton(
+                selected = selected == value,
+                onClick = { onSelect(value) },
+                shape = SegmentedButtonDefaults.itemShape(i, options.size),
+                label = { Text(t(label), style = MaterialTheme.typography.labelLarge, maxLines = 1) },
+            )
+        }
+    }
+}
+
 /** Six steps from Smallest to Largest, applied on top of the phone's own font size. */
 @Composable
 fun TextSizeControl(scale: Float, onChange: (Float) -> Unit) {

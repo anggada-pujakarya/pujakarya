@@ -12,6 +12,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.SystemBarStyle
+import android.graphics.Color
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
@@ -103,10 +106,18 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) handleShare(intent)
         setContent {
             val scale by vm.textScale.collectAsStateWithLifecycle()
+            val theme by vm.theme.collectAsStateWithLifecycle()
+            val systemFont by vm.systemFont.collectAsStateWithLifecycle()
+            val dark = theme == "dark" || (theme == "system" && isSystemInDarkTheme())
+            LaunchedEffect(dark) {
+                // Status/navigation bar icons follow the app's theme, not just the phone's.
+                val style = if (dark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+            }
             val density = LocalDensity.current
             // In-app text size, on top of the phone's own font size setting.
             CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale * scale)) {
-                PujakaryaTheme { App(vm) }
+                PujakaryaTheme(theme = theme, systemFont = systemFont) { App(vm) }
             }
         }
     }
@@ -197,6 +208,8 @@ private fun MainShell(vm: AppViewModel, auth: AuthState.SignedIn, update: Update
     val shared by vm.shared.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val textScale by vm.textScale.collectAsStateWithLifecycle()
+    val theme by vm.theme.collectAsStateWithLifecycle()
+    val systemFont by vm.systemFont.collectAsStateWithLifecycle()
     val wide = LocalConfiguration.current.screenWidthDp >= 600
     val backStack by nav.currentBackStackEntryAsState()
     val route = backStack?.destination?.route
@@ -336,7 +349,8 @@ private fun MainShell(vm: AppViewModel, auth: AuthState.SignedIn, update: Update
                 )
             }
             composable("ideas/new") {
-                IdeaFormScreen(submit, onBack = { nav.popBackStack() }) { values, files ->
+                val topicOptions by vm.topics.collectAsStateWithLifecycle()
+                IdeaFormScreen(submit, topicOptions.map { it.first }, onBack = { nav.popBackStack() }) { values, files ->
                     vm.submit(RecordTab.IDEAS, values, files, purpose = UploadPurpose.IDEA) { nav.popBackStack() }
                 }
             }
@@ -366,6 +380,10 @@ private fun MainShell(vm: AppViewModel, auth: AuthState.SignedIn, update: Update
                     textScale = textScale,
                     onLanguage = vm::setLanguage,
                     onTextScale = vm::setTextScale,
+                    theme = theme,
+                    systemFont = systemFont,
+                    onTheme = vm::setTheme,
+                    onSystemFont = vm::setSystemFont,
                     onBack = { nav.popBackStack() },
                     onChangePassword = { nav.navigate("password") },
                     onOpenTeam = { nav.navigate("team") },

@@ -30,6 +30,18 @@ private fun head(size: Int, line: Int, weight: FontWeight = FontWeight.SemiBold,
 private fun body(size: Int, line: Int, weight: FontWeight = FontWeight.Normal, spacing: Double = 0.0) =
     TextStyle(fontFamily = Garuda, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp, letterSpacing = spacing.sp)
 
+/** The phone's own font (whatever the user picked in system settings), same sizes. */
+fun typographyFor(systemFont: Boolean): Typography = if (!systemFont) PujakaryaTypography else PujakaryaTypography.let { t ->
+    fun TextStyle.sys() = copy(fontFamily = FontFamily.Default)
+    Typography(
+        displayLarge = t.displayLarge.sys(), displayMedium = t.displayMedium.sys(), displaySmall = t.displaySmall.sys(),
+        headlineLarge = t.headlineLarge.sys(), headlineMedium = t.headlineMedium.sys(), headlineSmall = t.headlineSmall.sys(),
+        titleLarge = t.titleLarge.sys(), titleMedium = t.titleMedium.sys(), titleSmall = t.titleSmall.sys(),
+        bodyLarge = t.bodyLarge.sys(), bodyMedium = t.bodyMedium.sys(), bodySmall = t.bodySmall.sys(),
+        labelLarge = t.labelLarge.sys(), labelMedium = t.labelMedium.sys(), labelSmall = t.labelSmall.sys(),
+    )
+}
+
 val PujakaryaTypography = Typography(
     displayLarge = head(52, 60, spacing = 1.0),
     displayMedium = head(42, 50, spacing = 0.8),

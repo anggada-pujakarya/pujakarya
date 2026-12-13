@@ -30,6 +30,17 @@ var TABS = {
   Trends: ['ID', 'Spotted Date', 'Submitted At', 'Submitted By', 'Submitter Name', 'Topic', 'Platform', 'Link', 'Description', 'Why It Matters', 'Momentum', 'Tags']
 };
 var PREFIX = { Content: 'CT', Performance: 'PF', References: 'RF', Ideas: 'ID', Trends: 'TR' };
+var TOPICS = 'Topics';
+var TOPIC_HEADERS = ['Topic', 'Indonesian', 'Active', 'Order'];
+var DEFAULT_TOPICS = [
+  ['Tech', 'Teknologi'], ['Arts', 'Seni'], ['Lifestyle', 'Gaya hidup'], ['Comedy', 'Komedi'], ['Travel', 'Travel'],
+  ['Food', 'Kuliner'], ['Sports', 'Olahraga'], ['Fashion & Beauty', 'Fashion & Kecantikan'], ['Health & Fitness', 'Kesehatan & Kebugaran'],
+  ['Music', 'Musik'], ['Gaming', 'Gaming'], ['Education', 'Edukasi'], ['Business & Finance', 'Bisnis & Keuangan'],
+  ['Entertainment & Pop Culture', 'Hiburan & Budaya Pop'], ['News & Current Affairs', 'Berita & Isu Terkini'],
+  ['Parenting & Family', 'Parenting & Keluarga'], ['Pets & Animals', 'Hewan Peliharaan & Satwa'], ['Automotive', 'Otomotif'],
+  ['Religion & Spirituality', 'Religi & Spiritualitas'], ['Culture & Heritage', 'Budaya & Warisan'], ['Environment', 'Lingkungan'],
+  ['DIY & Crafts', 'DIY & Kerajinan'], ['Movies & TV', 'Film & TV'], ['Others', 'Lainnya']
+];
 var USERS = 'Users';
 var USER_HEADERS = ['Employee ID', 'Name', 'Email', 'Role', 'Active', 'Password Hash', 'Salt', 'Must Change Password', 'Created At', 'Last Login'];
 var SESSIONS = '_Sessions';
@@ -77,6 +88,7 @@ function handle_(req) {
     case 'approveIdeas': return approveIdeas_(user, req);
     case 'myApprovals': return myApprovals_(user, req);
     case 'setIdeaStatus': return setIdeaStatus_(user, req);
+    case 'topics': return topics_();
   }
   throw fail_('Unknown action: ' + req.action, 'bad_request');
 }
@@ -149,6 +161,10 @@ function ensureTabs_() {
   Object.keys(TABS).forEach(function (t) { sheet_(t, TABS[t]); });
   sheet_(USERS, USER_HEADERS);
   sheet_(SESSIONS, SESSION_HEADERS, true);
+  var topics = sheet_(TOPICS, TOPIC_HEADERS);
+  if (topics.getLastRow() <= 1) {
+    topics.getRange(2, 1, DEFAULT_TOPICS.length, 4).setValues(DEFAULT_TOPICS.map(function (t, i) { return [t[0], t[1], 'TRUE', i + 1]; }));
+  }
   cache.put('tabs_ok', '1', 600);
 }
 
@@ -490,6 +506,20 @@ function teamQuota_(u, req) {
     });
   people.sort(function (a, b) { return (a.done - b.done) || (a.ideas - b.ideas) || a.name.localeCompare(b.name); });
   return { date: date, people: people, sheetUrl: ss_().getUrl(), weekStart: win.start, weekDeadline: win.deadline };
+}
+
+// --------------------------------------------------------------------------- Topic tags
+
+/** Topic tags for ideas, edited by admins in the Topics tab (add rows, set Active to FALSE to hide, Order to sort). */
+function topics_() {
+  var t = readTable_(TOPICS);
+  var h = t.header;
+  var list = t.rows.map(function (r) {
+    return { en: cellText_(r[h.indexOf('Topic')]).trim(), id: cellText_(r[h.indexOf('Indonesian')]).trim(),
+      active: !/^(false|no|n|0)$/i.test(cellText_(r[h.indexOf('Active')]).trim()), order: Number(r[h.indexOf('Order')]) || 999 };
+  }).filter(function (x) { return x.en && x.active; });
+  list.sort(function (a, b) { return (a.en === 'Others') - (b.en === 'Others') || a.order - b.order; });
+  return { topics: list.map(function (x) { return { en: x.en, id: x.id || x.en }; }) };
 }
 
 // --------------------------------------------------------------------------- Idea approval

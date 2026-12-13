@@ -345,6 +345,7 @@ fun IdeaDetailScreen(
 @Composable
 fun IdeaFormScreen(
     submit: SubmitState,
+    topicOptions: List<String>,
     onBack: () -> Unit,
     onSubmit: (Map<String, Any?>, List<Uri>) -> Unit,
 ) {
@@ -374,7 +375,7 @@ fun IdeaFormScreen(
             placeholder = "Hook, format, why our audience will care",
         )
         SectionLabel("Topics (tick all that fit)")
-        MultiChoiceChips(Choices.ideaTopics, topics) { topics = it }
+        MultiChoiceChips(topicOptions, topics) { topics = it }
         if ("Others" in topics) {
             Field("Other topics", otherTopics, { otherTopics = it }, placeholder = "Type your own, comma separated")
         }

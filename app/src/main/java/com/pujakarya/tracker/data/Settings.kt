@@ -43,6 +43,21 @@ class SettingsStore(context: Context) {
         get() = prefs.getString(KEY_NOTIFIED, null)?.split(',')?.filter { it.isNotBlank() }?.toSet() ?: emptySet()
         set(v) = prefs.edit().putString(KEY_NOTIFIED, v.joinToString(",")).apply()
 
+    /** Last topic list from the Sheet, as "English|Indonesian" lines. */
+    var topics: List<Pair<String, String>>?
+        get() = prefs.getString(KEY_TOPICS, null)?.lines()?.filter { '|' in it }?.map { it.substringBefore('|') to it.substringAfter('|') }
+        set(v) = prefs.edit().putString(KEY_TOPICS, v?.joinToString("\n") { "${it.first}|${it.second}" }).apply()
+
+    /** "light" (PUJAKARYA default), "dark" or "system". */
+    var theme: String
+        get() = prefs.getString(KEY_THEME, null) ?: "light"
+        set(v) = prefs.edit().putString(KEY_THEME, v).apply()
+
+    /** true = the phone's own font instead of Fraunces + Garuda. */
+    var systemFont: Boolean
+        get() = prefs.getBoolean(KEY_SYSFONT, false)
+        set(v) = prefs.edit().putBoolean(KEY_SYSFONT, v).apply()
+
     var language: String
         get() = prefs.getString(KEY_LANG, null) ?: if (java.util.Locale.getDefault().language in setOf("in", "id")) "id" else "en"
         set(v) = prefs.edit().putString(KEY_LANG, v).apply()
@@ -62,6 +77,9 @@ class SettingsStore(context: Context) {
         private const val KEY_ASKED_NOTIF = "asked_notifications"
         private const val KEY_APPROVALS = "approvals_since"
         private const val KEY_LANG = "language"
+        private const val KEY_THEME = "theme"
+        private const val KEY_SYSFONT = "system_font"
+        private const val KEY_TOPICS = "topics"
         private const val KEY_NOTIFIED = "notified_approvals"
         private const val KEY_SCALE = "text_scale"
     }

@@ -41,6 +41,10 @@ If you want employees to open uploaded files from the app, share the folders wit
    | `VIDEOS_FOLDER_ID` | *(optional)* |
    | `IDEAS_FOLDER_ID` | *(optional)* ID of the Idea attachments folder |
    | `DAILY_IDEA_QUOTA` | *(optional)* defaults to `5` |
+   | `WEEKLY_IDEA_QUOTA` | *(optional)* defaults to `35` |
+   | `WEEKLY_DEADLINE` | *(optional)* defaults to `FRI 19:00` (Jakarta time). A week runs from one deadline to the next, so ideas sent after Friday 19:00 count toward the next week |
+   | `BACKUP_FOLDER_ID` | *(optional, recommended)* Drive folder for the daily backup copy of the Sheet |
+   | `BACKUP_KEEP` | *(optional)* how many daily backups to keep, default `30` |
    | `ALLOWED_GOOGLE_DOMAINS` | *(optional)* e.g. your company domain: anyone signing in with Google on that domain is added automatically as an Employee |
    | `ANDROID_CLIENT_ID` | *(optional, recommended)* the Android OAuth client ID from step 4 |
 
@@ -51,7 +55,14 @@ If you want employees to open uploaded files from the app, share the folders wit
    - Click **Deploy**, approve the permissions (Google shows an "unverified app" warning for your own script: **Advanced → Go to … (unsafe)** is expected here).
 6. Copy the **Web app URL** (ends in `/exec`). This is the *backend URL*.
 7. Back in the Sheet, reload the page. A **PUJAKARYA** menu appears → **Set up tabs**. You'll now see the tabs
-   Content, Performance, References, Ideas, Trends and Users (plus a hidden `_Sessions` tab).
+   Content, Performance, References, Ideas, Trends, Users and Topics (plus a hidden `_Sessions` tab).
+   The **Topics** tab holds the idea topic tags (24 common social-media categories, in English and Indonesian).
+   Add a row to add a tag, set **Active** to `FALSE` to hide one, and use **Order** to sort them. Apps pick up the
+   change the next time they sign in or reopen. Keep *Others* so people can type their own.
+
+8. **Backups:** create a Drive folder such as *PUJAKARYA Backups*, put its ID in `BACKUP_FOLDER_ID`, then in the Sheet choose
+   **PUJAKARYA → Turn on daily backup (02:00)** (approve the extra permission once). **PUJAKARYA → Back up now** makes a copy
+   on demand. The newest 30 copies are kept; older ones go to the Drive trash.
 
 > When you change `Code.gs` later: **Deploy → Manage deployments → ✏️ → Version: New version → Deploy**.
 > The URL stays the same.
@@ -142,6 +153,25 @@ then download and open the Android installer.
    **Settings → Background reminders → Allow background reminders**. On Xiaomi/Redmi also turn on **Autostart**
    for PUJAKARYA (Settings → Apps → PUJAKARYA), and on Samsung remove it from **Sleeping apps**.
 6. Language and text size are in **Settings** (the language switch is also on the sign-in screen).
+
+### Idea quotas and timestamps
+
+Every record is stamped by the backend with the date and time in **Jakarta time (WIB)**, in the *Submitted At* column,
+so phone clocks don't matter. Admins can check any day in the app under **Team ideas** (◀ ▶ to change the day),
+or filter *Submitted At* in the Sheet.
+
+- Daily: 5 ideas (reminder at 19:00 WIB).
+- Weekly: 35 ideas from Friday 19:00 to the next Friday 19:00 WIB (reminder on Friday at 16:00 WIB to anyone still short).
+- Super Admins are exempt from both.
+
+### Idea pipeline
+
+Each idea has a **Status**: *New → Approved → In production → Published*, or *Rejected* with a note the submitter can read.
+Super Admins approve/reject; Admins can move ideas to *In production* or *Published*. When someone logs content
+**from an idea** (idea page → *Log content from this idea*, or *From idea* on the content form), the content gets the
+idea's ID, the idea is marked *Published*, and the idea page shows the content's latest performance.
+
+The Ideas tab has search (title, description, topics, people…) and filters for category, status, submitter and date range.
 
 ### Approving ideas (Super Admins)
 

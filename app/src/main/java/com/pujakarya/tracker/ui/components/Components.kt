@@ -62,7 +62,9 @@ import androidx.compose.ui.unit.dp
 import com.pujakarya.tracker.data.Records
 import com.pujakarya.tracker.ui.I18n
 import com.pujakarya.tracker.ui.t
-import com.pujakarya.tracker.ui.theme.BrandGradient
+import com.pujakarya.tracker.ui.theme.TitleGradientDark
+import com.pujakarya.tracker.ui.theme.TitleGradientLight
+import androidx.compose.ui.graphics.luminance
 import com.pujakarya.tracker.ui.theme.Fraunces
 import java.time.Instant
 import java.time.LocalDate
@@ -72,7 +74,8 @@ import java.time.ZoneOffset
 @Composable
 fun GradientTitle(text: String, modifier: Modifier = Modifier, large: Boolean = true) {
     val style = if (large) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineSmall
-    Text(t(text), modifier = modifier, style = style.copy(brush = BrandGradient))
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    Text(t(text), modifier = modifier, style = style.copy(brush = if (dark) TitleGradientDark else TitleGradientLight))
 }
 
 @Composable

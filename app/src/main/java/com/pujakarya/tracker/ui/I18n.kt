@@ -16,8 +16,11 @@ object I18n {
     val isIndonesian get() = lang == "id"
     val locale: Locale get() = if (isIndonesian) Locale.forLanguageTag("id-ID") else Locale.ENGLISH
 
+    /** Translations that come from the Sheet at runtime (topic tags). */
+    var extra: Map<String, String> = emptyMap()
+
     fun t(en: String, vararg args: Any?): String {
-        var s = if (isIndonesian) ID[en] ?: en else en
+        var s = if (isIndonesian) ID[en] ?: extra[en] ?: en else en
         args.forEachIndexed { i, a -> s = s.replace("{$i}", a.toString()) }
         return s
     }
@@ -111,6 +114,9 @@ object I18n {
         "Idea: {0}" to "Ide: {0}", "Pick the idea this content came from" to "Pilih ide asal konten ini", "None" to "Tidak ada",
         "Only admins can change an idea status." to "Hanya admin yang dapat mengubah status ide.",
         "Only Super Admins can approve or reject ideas." to "Hanya Super Admin yang dapat menyetujui atau menolak ide.",
+        "Theme" to "Tema", "Dark" to "Gelap", "System" to "Sistem", "Font" to "Huruf", "System font" to "Huruf sistem",
+        "Uses the font chosen in your phone's settings." to "Memakai huruf yang dipilih di pengaturan ponsel Anda.",
+        "Fraunces for titles, Garuda for text." to "Fraunces untuk judul, Garuda untuk teks.",
         "Your idea is good!" to "Idemu bagus!", "Let's see if we can make it~" to "Ayo kita lihat apakah bisa diwujudkan~",
 
         // Content

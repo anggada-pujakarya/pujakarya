@@ -45,7 +45,7 @@ import com.pujakarya.tracker.ui.TabData
 import com.pujakarya.tracker.ui.UpdateState
 import com.pujakarya.tracker.ui.components.RecordCard
 import com.pujakarya.tracker.ui.components.SectionLabel
-import com.pujakarya.tracker.ui.theme.BrandGradient
+import com.pujakarya.tracker.ui.theme.HeaderGradient
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -78,7 +78,7 @@ fun HomeScreen(
     AdaptiveList {
         fullItem {
             Box(
-                Modifier.fillMaxWidth().padding(16.dp).clip(MaterialTheme.shapes.extraLarge).background(BrandGradient)
+                Modifier.fillMaxWidth().padding(16.dp).clip(MaterialTheme.shapes.extraLarge).background(HeaderGradient)
                     .padding(start = 22.dp, end = 8.dp, top = 18.dp, bottom = 22.dp),
             ) {
                 Column {

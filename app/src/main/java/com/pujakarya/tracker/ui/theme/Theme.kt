@@ -75,10 +75,19 @@ private val PujakaryaShapes = Shapes(
 )
 
 @Composable
-fun PujakaryaTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+fun PujakaryaTheme(
+    theme: String = "light",
+    systemFont: Boolean = false,
+    content: @Composable () -> Unit,
+) {
+    val dark = when (theme) {
+        "dark" -> true
+        "system" -> isSystemInDarkTheme()
+        else -> false
+    }
     MaterialTheme(
         colorScheme = if (dark) Dark else Light,
-        typography = PujakaryaTypography,
+        typography = typographyFor(systemFont),
         shapes = PujakaryaShapes,
         content = content,
     )

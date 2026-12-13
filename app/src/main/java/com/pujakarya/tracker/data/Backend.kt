@@ -182,6 +182,12 @@ class Backend(private val settings: SettingsStore, private val resolver: Content
     suspend fun approveIdeas(ids: List<String>): Int =
         call("approveIdeas", JSONObject().put("ids", JSONArray(ids))).optInt("approved")
 
+    /** Topic tags from the Sheet's Topics tab, as (English, Indonesian) pairs. */
+    suspend fun topics(): List<Pair<String, String>> {
+        val arr = call("topics").optJSONArray("topics") ?: JSONArray()
+        return (0 until arr.length()).map { i -> arr.getJSONObject(i).let { it.optString("en") to it.optString("id") } }
+    }
+
     /** Admins: move ideas through the pipeline (New, Approved, In production, Published, Rejected). */
     suspend fun setIdeaStatus(ids: List<String>, status: String, note: String): Int =
         call("setIdeaStatus", JSONObject().put("ids", JSONArray(ids)).put("status", status).put("note", note))

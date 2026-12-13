@@ -27,6 +27,7 @@ import com.pujakarya.tracker.ui.UpdateState
 import com.pujakarya.tracker.ui.components.BackgroundReminderCard
 import com.pujakarya.tracker.ui.components.Field
 import com.pujakarya.tracker.ui.components.LanguageToggle
+import com.pujakarya.tracker.ui.components.OptionRow
 import com.pujakarya.tracker.ui.components.TextSizeControl
 import com.pujakarya.tracker.ui.components.SectionLabel
 
@@ -57,6 +58,10 @@ fun SettingsScreen(
     textScale: Float,
     onLanguage: (String) -> Unit,
     onTextScale: (Float) -> Unit,
+    theme: String,
+    systemFont: Boolean,
+    onTheme: (String) -> Unit,
+    onSystemFont: (Boolean) -> Unit,
     onBack: () -> Unit,
     onChangePassword: () -> Unit,
     onOpenTeam: () -> Unit,
@@ -86,6 +91,11 @@ fun SettingsScreen(
         HorizontalDivider(Modifier.padding(vertical = 8.dp))
         SectionLabel("Language")
         LanguageToggle(onLanguage)
+        SectionLabel("Theme")
+        OptionRow(listOf("light" to "Default", "dark" to "Dark", "system" to "System"), theme, onTheme)
+        SectionLabel("Font")
+        OptionRow(listOf("brand" to "PUJAKARYA", "system" to "System font"), if (systemFont) "system" else "brand") { onSystemFont(it == "system") }
+        Hint(if (systemFont) "Uses the font chosen in your phone's settings." else "Fraunces for titles, Garuda for text.")
         SectionLabel("Text size")
         TextSizeControl(textScale, onTextScale)
 

@@ -37,7 +37,17 @@ object Choices {
     val contentFormats = listOf("Long form", "Short form", "Carousel / Post", "Story", "Live", "Article")
     val ideaCategories = listOf("Long form", "Short form", "Program", "Offline event")
     val ideaStatuses = listOf("New", "Approved", "In production", "Published", "Rejected")
-    val ideaTopics = listOf("Tech", "Arts", "Lifestyle", "Comedy", "Travel", "Food", "Sports", "Others")
+    /** Built-in topic tags (English, Indonesian); the Sheet's Topics tab overrides these once loaded. */
+    val defaultTopics = listOf(
+        "Tech" to "Teknologi", "Arts" to "Seni", "Lifestyle" to "Gaya hidup", "Comedy" to "Komedi", "Travel" to "Travel",
+        "Food" to "Kuliner", "Sports" to "Olahraga", "Fashion & Beauty" to "Fashion & Kecantikan",
+        "Health & Fitness" to "Kesehatan & Kebugaran", "Music" to "Musik", "Gaming" to "Gaming", "Education" to "Edukasi",
+        "Business & Finance" to "Bisnis & Keuangan", "Entertainment & Pop Culture" to "Hiburan & Budaya Pop",
+        "News & Current Affairs" to "Berita & Isu Terkini", "Parenting & Family" to "Parenting & Keluarga",
+        "Pets & Animals" to "Hewan Peliharaan & Satwa", "Automotive" to "Otomotif", "Religion & Spirituality" to "Religi & Spiritualitas",
+        "Culture & Heritage" to "Budaya & Warisan", "Environment" to "Lingkungan", "DIY & Crafts" to "DIY & Kerajinan",
+        "Movies & TV" to "Film & TV", "Others" to "Lainnya",
+    )
     val referenceTypes = listOf("Link", "Image", "Video")
     val referenceCategories = listOf("Visual", "Copywriting", "Format", "Editing", "Music / Audio", "Campaign", "Event", "Other")
     val momentum = listOf("Rising", "Peaking", "Fading")
