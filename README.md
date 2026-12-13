@@ -1,3 +1,39 @@
+<p align="center"><img src="docs/logo.jpg" width="220" alt="PUJAKARYA"></p>
+
 # PUJAKARYA
 
-Content tracker and idea generator app for the PUJAKARYA team.
+An Android app for the PUJAKARYA team to keep company records of published content and to share
+references, ideas and daily trends. Everything lands in one Google Sheet and Google Drive owned by the company.
+
+**Features**
+
+- **Content records**: log every published piece (platform, format, date, link, campaign) and add
+  performance numbers by hand over time (views, reach, likes, comments, shares, saves, watch time).
+- **References**: share links, images and videos. Media upload to the company Drive folders, links go to the Sheet.
+  Share straight from Instagram, TikTok, YouTube or the gallery with **Share → Save to PUJAKARYA**.
+- **Ideas**: long form, short form, programs and offline events, tagged with one or more topics
+  (Tech, Arts, Lifestyle, Comedy, Travel, Food, Sports, Others or your own), reference links and image/video
+  attachments up to 50 MB each.
+- **Daily idea quota**: everyone submits at least 5 ideas a day (Super Admins exempt), with progress in the app,
+  a 19:00 reminder notification, and a team overview for admins.
+- **Trend tracker**: log what you spot each day, browse by date, and see the topics trending across the team this week.
+- **Sign-in**: Google account or employee ID + password (salted hashes, forced change of the starting password).
+- **In-app updates** from this repo's GitHub Releases.
+
+**How it fits together**
+
+```
+Android app ──JSON──▶ Apps Script web app (runs as the Sheet owner) ──▶ Google Sheet tabs
+     │                         │
+     └──── file bytes ─────────┴─ resumable upload session ──▶ Google Drive folders
+GitHub Actions ── tag vX.Y.Z ──▶ signed APK on GitHub Releases ──▶ in-app update
+```
+
+- `app/`: Kotlin + Jetpack Compose app (`com.pujakarya.tracker`), min Android 8.0.
+- `backend/`: the Google Apps Script backend (`Code.gs`, `appsscript.json`).
+- `.github/workflows/`: CI build on every push, signed release on every `v*.*.*` tag.
+
+**Set-up**: see [docs/SETUP.md](docs/SETUP.md).
+
+**Brand**: colours from the logo (sky `#7FB8DA` fading to slate `#4A6274` on paper `#F0EFEB`),
+Fraunces for headings and Garuda for text. See [licenses/](licenses/).
