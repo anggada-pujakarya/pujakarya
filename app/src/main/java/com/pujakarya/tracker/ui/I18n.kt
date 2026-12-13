@@ -137,6 +137,10 @@ object I18n {
             "Salin angka dari insight platform. Setiap pembaruan disimpan sebagai riwayat, jadi Anda bisa mencatat postingan yang sama minggu depan.",
         "Numbers as of" to "Angka per tanggal", "Watch time / avg. view duration" to "Waktu tonton / rata-rata durasi tonton",
         "e.g. 1,240 h or 0:38 avg" to "mis. 1.240 jam atau rata-rata 0:38", "Save metrics" to "Simpan metrik",
+        "Fill from screenshot" to "Isi dari tangkapan layar", "Reading screenshot…" to "Membaca tangkapan layar…",
+        "No numbers found. Try a screenshot of the insights page, or type them in." to "Angka tidak ditemukan. Coba tangkapan layar halaman insight, atau ketik manual.",
+        "Filled {0} of 7 boxes from the screenshot. Check them before saving." to "{0} dari 7 kolom terisi dari tangkapan layar. Periksa dulu sebelum menyimpan.",
+        "Couldn't read that image: {0}" to "Gambar tidak bisa dibaca: {0}",
 
         // Ideas
         "Long form, short form, programs and offline events." to "Long form, short form, program, dan acara offline.",
