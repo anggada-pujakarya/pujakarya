@@ -33,7 +33,7 @@ import java.util.concurrent.TimeUnit
 /**
  * Idea quota reminders, always on Jakarta time whatever the phone's time zone:
  *  - daily at 19:00 WIB if today's ideas are below the daily quota;
- *  - Fridays at 16:00 WIB if this week's ideas are below the weekly quota (deadline Friday 19:00 WIB).
+ *  - Fridays at 16:00 WIB for anyone with 25 or fewer ideas this week (threshold set in the backend; deadline Friday 19:00 WIB).
  * Super Admins never get them.
  */
 object QuotaReminder {
@@ -113,7 +113,7 @@ object QuotaReminder {
                 val (_, q) = app.backend.me()
                 if (q == null || q.exempt) return Result.success()
                 if (inputData.getString(KIND) == "weekly") {
-                    if (!q.weekDone) post(
+                    if (q.weekRemind) post(
                         applicationContext, 1002,
                         I18n.t("{0} of {1} ideas this week", q.weekIdeas, q.weekRequired),
                         I18n.t("Submit {0} more ideas before Friday 19:00 WIB to complete this week.", q.weekRequired - q.weekIdeas),

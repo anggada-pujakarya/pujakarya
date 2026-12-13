@@ -18,6 +18,7 @@
  *   BACKUP_FOLDER_ID        optional, Drive folder for the daily copy of this Sheet (menu: PUJAKARYA → Turn on daily backup)
  *   BACKUP_KEEP             optional, how many daily backups to keep, default 30
  *   WEEKLY_IDEA_QUOTA       optional, default 35
+ *   WEEKLY_REMINDER_MAX     optional, default 25: the Friday 16:00 reminder goes only to people with this many ideas or fewer
  *   WEEKLY_DEADLINE         optional, default "FRI 19:00" (Jakarta time). A week runs from one deadline to the next,
  *                           so ideas sent after Friday 19:00 count toward the following week.
  */
@@ -481,6 +482,7 @@ function quotaFor_(u, date) {
     date: date, ideas: count, required: p.quotaExempt ? 0 : p.dailyIdeaQuota, exempt: p.quotaExempt,
     done: p.quotaExempt || count >= p.dailyIdeaQuota,
     weekIdeas: week, weekRequired: p.quotaExempt ? 0 : weekly, weekDone: p.quotaExempt || week >= weekly,
+    weekRemind: !p.quotaExempt && week <= (Number(prop_('WEEKLY_REMINDER_MAX', '25')) || 0),
     weekStart: win.start, weekDeadline: win.deadline
   };
 }

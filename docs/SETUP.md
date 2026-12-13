@@ -42,6 +42,7 @@ If you want employees to open uploaded files from the app, share the folders wit
    | `IDEAS_FOLDER_ID` | *(optional)* ID of the Idea attachments folder |
    | `DAILY_IDEA_QUOTA` | *(optional)* defaults to `5` |
    | `WEEKLY_IDEA_QUOTA` | *(optional)* defaults to `35` |
+   | `WEEKLY_REMINDER_MAX` | *(optional)* defaults to `25`: the Friday 16:00 reminder goes only to people with this many ideas **or fewer** that week |
    | `WEEKLY_DEADLINE` | *(optional)* defaults to `FRI 19:00` (Jakarta time). A week runs from one deadline to the next, so ideas sent after Friday 19:00 count toward the next week |
    | `BACKUP_FOLDER_ID` | *(optional, recommended)* Drive folder for the daily backup copy of the Sheet |
    | `BACKUP_KEEP` | *(optional)* how many daily backups to keep, default `30` |
@@ -161,7 +162,8 @@ so phone clocks don't matter. Admins can check any day in the app under **Team i
 or filter *Submitted At* in the Sheet.
 
 - Daily: 5 ideas (reminder at 19:00 WIB).
-- Weekly: 35 ideas from Friday 19:00 to the next Friday 19:00 WIB (reminder on Friday at 16:00 WIB to anyone still short).
+- Weekly: 35 ideas from Friday 19:00 to the next Friday 19:00 WIB. On Friday at 16:00 WIB, anyone with **25 or fewer**
+  ideas that week gets a reminder to finish before 19:00; people with 26 or more don't.
 - Super Admins are exempt from both.
 
 ### Idea pipeline

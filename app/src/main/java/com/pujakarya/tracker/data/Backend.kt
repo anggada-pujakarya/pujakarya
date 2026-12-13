@@ -68,12 +68,15 @@ data class Quota(
     val weekDone: Boolean,
     /** "yyyy-MM-dd HH:mm" in Jakarta time. */
     val weekDeadline: String,
+    /** The backend's call: true when this person is at or below the Friday-reminder threshold (25 by default). */
+    val weekRemind: Boolean,
 ) {
     companion object {
         fun from(o: JSONObject?) = o?.let {
             Quota(
                 it.optString("date"), it.optInt("ideas"), it.optInt("required"), it.optBoolean("exempt"), it.optBoolean("done"),
                 it.optInt("weekIdeas"), it.optInt("weekRequired"), it.optBoolean("weekDone", true), it.optString("weekDeadline"),
+                it.optBoolean("weekRemind", false),
             )
         }
     }
