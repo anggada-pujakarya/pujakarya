@@ -7,6 +7,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.PaddingValues
@@ -71,8 +72,15 @@ fun AdaptiveList(modifier: Modifier = Modifier, content: LazyGridScope.() -> Uni
     )
 }
 
+/**
+ * Lazy grid cells lay their children on top of each other, so a header made of several pieces
+ * (title, progress bar, chips, search) is wrapped in a Column to stack them in order.
+ */
 fun LazyGridScope.fullItem(key: Any? = null, content: @Composable LazyGridItemScope.() -> Unit) =
-    item(key = key, span = { GridItemSpan(maxLineSpan) }, content = content)
+    item(key = key, span = { GridItemSpan(maxLineSpan) }) {
+        val scope = this
+        Column(Modifier.fillMaxWidth()) { scope.content() }
+    }
 
 @Composable
 fun Hint(text: String) {
