@@ -32,12 +32,13 @@ data class User(
     val hasPassword: Boolean,
     val mustChangePassword: Boolean,
     val dailyIdeaQuota: Int,
+    val weeklyIdeaQuota: Int,
 ) {
     fun toJson(): String = JSONObject()
         .put("key", key).put("employeeId", employeeId).put("name", name).put("email", email).put("role", role)
         .put("isAdmin", isAdmin).put("quotaExempt", quotaExempt).put("hasPassword", hasPassword)
         .put("mustChangePassword", mustChangePassword)
-        .put("dailyIdeaQuota", dailyIdeaQuota).toString()
+        .put("dailyIdeaQuota", dailyIdeaQuota).put("weeklyIdeaQuota", weeklyIdeaQuota).toString()
 
     companion object {
         fun from(o: JSONObject) = User(
@@ -51,20 +52,38 @@ data class User(
             hasPassword = o.optBoolean("hasPassword"),
             mustChangePassword = o.optBoolean("mustChangePassword"),
             dailyIdeaQuota = o.optInt("dailyIdeaQuota", 5),
+            weeklyIdeaQuota = o.optInt("weeklyIdeaQuota", 35),
         )
     }
 }
 
-data class Quota(val date: String, val ideas: Int, val required: Int, val exempt: Boolean, val done: Boolean) {
+data class Quota(
+    val date: String,
+    val ideas: Int,
+    val required: Int,
+    val exempt: Boolean,
+    val done: Boolean,
+    val weekIdeas: Int,
+    val weekRequired: Int,
+    val weekDone: Boolean,
+    /** "yyyy-MM-dd HH:mm" in Jakarta time. */
+    val weekDeadline: String,
+) {
     companion object {
         fun from(o: JSONObject?) = o?.let {
-            Quota(it.optString("date"), it.optInt("ideas"), it.optInt("required"), it.optBoolean("exempt"), it.optBoolean("done"))
+            Quota(
+                it.optString("date"), it.optInt("ideas"), it.optInt("required"), it.optBoolean("exempt"), it.optBoolean("done"),
+                it.optInt("weekIdeas"), it.optInt("weekRequired"), it.optBoolean("weekDone", true), it.optString("weekDeadline"),
+            )
         }
     }
 }
 
-data class TeamMember(val key: String, val name: String, val role: String, val ideas: Int, val required: Int, val exempt: Boolean, val done: Boolean)
-data class TeamQuota(val date: String, val people: List<TeamMember>, val sheetUrl: String)
+data class TeamMember(
+    val key: String, val name: String, val role: String, val ideas: Int, val required: Int, val exempt: Boolean, val done: Boolean,
+    val weekIdeas: Int, val weekRequired: Int, val weekDone: Boolean,
+)
+data class TeamQuota(val date: String, val people: List<TeamMember>, val sheetUrl: String, val weekDeadline: String)
 data class Session(val token: String, val user: User, val quota: Quota?)
 data class Approval(val id: String, val title: String, val approvedAt: String, val approvedBy: String)
 data class DriveFile(val id: String, val name: String, val webViewLink: String)
@@ -151,14 +170,22 @@ class Backend(private val settings: SettingsStore, private val resolver: Content
         val arr = o.optJSONArray("people") ?: JSONArray()
         val people = (0 until arr.length()).map { i ->
             val p = arr.getJSONObject(i)
-            TeamMember(p.optString("key"), p.optString("name"), p.optString("role"), p.optInt("ideas"), p.optInt("required"), p.optBoolean("exempt"), p.optBoolean("done"))
+            TeamMember(
+                p.optString("key"), p.optString("name"), p.optString("role"), p.optInt("ideas"), p.optInt("required"), p.optBoolean("exempt"), p.optBoolean("done"),
+                p.optInt("weekIdeas"), p.optInt("weekRequired"), p.optBoolean("weekDone", true),
+            )
         }
-        return TeamQuota(o.optString("date"), people, o.optString("sheetUrl"))
+        return TeamQuota(o.optString("date"), people, o.optString("sheetUrl"), o.optString("weekDeadline"))
     }
 
     /** Super Admin only: marks ideas as approved. Returns how many were newly approved. */
     suspend fun approveIdeas(ids: List<String>): Int =
         call("approveIdeas", JSONObject().put("ids", JSONArray(ids))).optInt("approved")
+
+    /** Admins: move ideas through the pipeline (New, Approved, In production, Published, Rejected). */
+    suspend fun setIdeaStatus(ids: List<String>, status: String, note: String): Int =
+        call("setIdeaStatus", JSONObject().put("ids", JSONArray(ids)).put("status", status).put("note", note))
+            .let { it.optInt("updated", it.optInt("approved")) }
 
     /** My ideas approved after [since]; returns them plus the server time to use as the next [since]. */
     suspend fun myApprovals(since: String?): Pair<List<Approval>, String> {

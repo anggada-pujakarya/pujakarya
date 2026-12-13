@@ -18,60 +18,91 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.workDataOf
 import com.pujakarya.tracker.MainActivity
 import com.pujakarya.tracker.PujakaryaApp
 import com.pujakarya.tracker.R
 import com.pujakarya.tracker.ui.I18n
+import java.time.DayOfWeek
 import java.time.Duration
-import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.time.temporal.TemporalAdjusters
 import java.util.concurrent.TimeUnit
 
-/** Evening nudge for anyone who hasn't reached today's idea quota. Super Admins never get it. */
+/**
+ * Idea quota reminders, always on Jakarta time whatever the phone's time zone:
+ *  - daily at 19:00 WIB if today's ideas are below the daily quota;
+ *  - Fridays at 16:00 WIB if this week's ideas are below the weekly quota (deadline Friday 19:00 WIB).
+ * Super Admins never get them.
+ */
 object QuotaReminder {
     private const val CHANNEL = "daily_ideas"
-    private const val WORK = "daily-idea-reminder"
-    private const val REMIND_HOUR = 19
+    private const val DAILY = "daily-idea-reminder"
+    private const val WEEKLY = "weekly-idea-reminder"
+    private const val KIND = "kind"
+    val JAKARTA: ZoneId = ZoneId.of("Asia/Jakarta")
 
     fun createChannel(context: Context) {
-        val nm = context.getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(
-            NotificationChannel(CHANNEL, "Daily ideas", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "Reminds you when today's idea quota isn't met yet"
+        context.getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel(CHANNEL, "Idea reminders", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Daily and weekly idea quota reminders"
             },
         )
     }
 
-    fun schedule(context: Context) {
-        val now = LocalDateTime.now()
-        var next = now.withHour(REMIND_HOUR).withMinute(0).withSecond(0).withNano(0)
-        if (!next.isAfter(now)) next = next.plusDays(1)
-        val request = PeriodicWorkRequestBuilder<Worker>(24, TimeUnit.HOURS)
-            .setInitialDelay(Duration.between(now, next).toMinutes(), TimeUnit.MINUTES)
-            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-            .build()
-        WorkManager.getInstance(context).enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.UPDATE, request)
+    /** Delay from now until the next [hour]:00 in Jakarta, optionally on a given weekday. */
+    private fun delayUntil(hour: Int, day: DayOfWeek? = null): Long {
+        val now = ZonedDateTime.now(JAKARTA)
+        var next = now.withHour(hour).withMinute(0).withSecond(0).withNano(0)
+        if (day != null) next = next.with(TemporalAdjusters.nextOrSame(day))
+        if (!next.isAfter(now)) next = if (day != null) next.plusWeeks(1) else next.plusDays(1)
+        return Duration.between(now, next).toMinutes()
     }
 
-    fun cancel(context: Context) = WorkManager.getInstance(context).cancelUniqueWork(WORK)
+    fun schedule(context: Context) {
+        val wm = WorkManager.getInstance(context)
+        val net = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+        wm.enqueueUniquePeriodicWork(
+            DAILY, ExistingPeriodicWorkPolicy.UPDATE,
+            PeriodicWorkRequestBuilder<Worker>(24, TimeUnit.HOURS)
+                .setInitialDelay(delayUntil(19), TimeUnit.MINUTES)
+                .setInputData(workDataOf(KIND to "daily"))
+                .setConstraints(net).build(),
+        )
+        wm.enqueueUniquePeriodicWork(
+            WEEKLY, ExistingPeriodicWorkPolicy.UPDATE,
+            PeriodicWorkRequestBuilder<Worker>(7, TimeUnit.DAYS)
+                .setInitialDelay(delayUntil(16, DayOfWeek.FRIDAY), TimeUnit.MINUTES)
+                .setInputData(workDataOf(KIND to "weekly"))
+                .setConstraints(net).build(),
+        )
+    }
 
-    fun notify(context: Context, ideas: Int, required: Int) {
+    fun cancel(context: Context) {
+        WorkManager.getInstance(context).cancelUniqueWork(DAILY)
+        WorkManager.getInstance(context).cancelUniqueWork(WEEKLY)
+    }
+
+    private fun post(context: Context, id: Int, title: String, text: String) {
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
         val open = PendingIntent.getActivity(
-            context, 0,
+            context, id,
             Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN, "ideas/new").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val left = required - ideas
         val n = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(I18n.t("{0} of {1} ideas today", ideas, required))
-            .setContentText(I18n.t("{0} more ideas to go before the day ends.", left))
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()
-        NotificationManagerCompat.from(context).notify(1001, n)
+        NotificationManagerCompat.from(context).notify(id, n)
     }
 
     class Worker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
@@ -79,8 +110,21 @@ object QuotaReminder {
             val app = applicationContext as PujakaryaApp
             if (app.settings.sessionToken == null) return Result.success()
             return try {
-                val (_, quota) = app.backend.me()
-                if (quota != null && !quota.exempt && !quota.done) notify(applicationContext, quota.ideas, quota.required)
+                val (_, q) = app.backend.me()
+                if (q == null || q.exempt) return Result.success()
+                if (inputData.getString(KIND) == "weekly") {
+                    if (!q.weekDone) post(
+                        applicationContext, 1002,
+                        I18n.t("{0} of {1} ideas this week", q.weekIdeas, q.weekRequired),
+                        I18n.t("Submit {0} more ideas before Friday 19:00 WIB to complete this week.", q.weekRequired - q.weekIdeas),
+                    )
+                } else if (!q.done) {
+                    post(
+                        applicationContext, 1001,
+                        I18n.t("{0} of {1} ideas today", q.ideas, q.required),
+                        I18n.t("{0} more ideas to go before the day ends.", q.required - q.ideas),
+                    )
+                }
                 Result.success()
             } catch (e: Exception) {
                 Result.retry()

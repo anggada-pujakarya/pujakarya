@@ -76,7 +76,7 @@ fun SettingsScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (user.quotaExempt) Hint("Super Admin: not required to submit daily ideas.")
-        else Hint(t("Daily quota: {0} ideas. You'll get a reminder at 19:00 if you're short.", user.dailyIdeaQuota))
+        else Hint(t("Daily quota: {0} ideas, weekly {1}. Reminders at 19:00 WIB daily and Friday 16:00 WIB.", user.dailyIdeaQuota, user.weeklyIdeaQuota))
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             TextButton(onClick = onChangePassword) { Text(if (user.hasPassword) "Change password" else "Set a password") }
             if (user.isAdmin) TextButton(onClick = onOpenTeam) { Text(t("Team ideas")) }

@@ -36,6 +36,7 @@ object Choices {
     val platforms = listOf("Instagram", "TikTok", "YouTube", "Facebook", "X", "LinkedIn", "Threads", "Website", "Podcast", "Other")
     val contentFormats = listOf("Long form", "Short form", "Carousel / Post", "Story", "Live", "Article")
     val ideaCategories = listOf("Long form", "Short form", "Program", "Offline event")
+    val ideaStatuses = listOf("New", "Approved", "In production", "Published", "Rejected")
     val ideaTopics = listOf("Tech", "Arts", "Lifestyle", "Comedy", "Travel", "Food", "Sports", "Others")
     val referenceTypes = listOf("Link", "Image", "Video")
     val referenceCategories = listOf("Visual", "Copywriting", "Format", "Editing", "Music / Audio", "Campaign", "Event", "Other")

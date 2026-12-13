@@ -75,6 +75,7 @@ import com.pujakarya.tracker.ui.screens.HomeScreen
 import com.pujakarya.tracker.ui.screens.ChangePasswordScreen
 import com.pujakarya.tracker.ui.screens.ConnectionScreen
 import com.pujakarya.tracker.ui.screens.TeamScreen
+import com.pujakarya.tracker.ui.screens.IdeaDetailScreen
 import com.pujakarya.tracker.ui.screens.IdeaFormScreen
 import com.pujakarya.tracker.ui.screens.IdeasScreen
 import com.pujakarya.tracker.ui.screens.PerformanceFormScreen
@@ -283,8 +284,13 @@ private fun MainShell(vm: AppViewModel, auth: AuthState.SignedIn, update: Update
                 )
             }
             composable("content/new") {
-                ContentFormScreen(submit, onBack = { nav.popBackStack() }) { values ->
-                    vm.submit(RecordTab.CONTENT, values) { nav.popBackStack() }
+                ContentFormScreen(submit, tabs.getValue(RecordTab.IDEAS), "", onBack = { nav.popBackStack() }) { values ->
+                    vm.submit(RecordTab.CONTENT, values) { vm.refresh(RecordTab.IDEAS); nav.popBackStack() }
+                }
+            }
+            composable("content/new/{idea}") { entry ->
+                ContentFormScreen(submit, tabs.getValue(RecordTab.IDEAS), entry.arguments?.getString("idea").orEmpty(), onBack = { nav.popBackStack() }) { values ->
+                    vm.submit(RecordTab.CONTENT, values) { vm.refresh(RecordTab.IDEAS); nav.popBackStack() }
                 }
             }
             composable("content/view/{id}") { entry ->
@@ -293,6 +299,8 @@ private fun MainShell(vm: AppViewModel, auth: AuthState.SignedIn, update: Update
                     id, tabs.getValue(RecordTab.CONTENT), tabs.getValue(RecordTab.PERFORMANCE),
                     onBack = { nav.popBackStack() },
                     onAddPerformance = { nav.navigate("content/metrics/$id") },
+                    onOpenIdea = { nav.navigate("ideas/view/$it") },
+                    ideaTitle = { ideaId -> tabs.getValue(RecordTab.IDEAS).rows.firstOrNull { it.id == ideaId }?.get("Title") ?: ideaId },
                 )
             }
             composable("content/metrics/{id}") { entry ->
@@ -308,7 +316,23 @@ private fun MainShell(vm: AppViewModel, auth: AuthState.SignedIn, update: Update
                     submit = submit,
                     onRefresh = { vm.refresh(RecordTab.IDEAS) },
                     onNew = { nav.navigate("ideas/new") },
+                    onOpen = { nav.navigate("ideas/view/$it") },
                     onApprove = { ids, done -> vm.approveIdeas(ids, done) },
+                )
+            }
+            composable("ideas/view/{id}") { entry ->
+                val id = entry.arguments?.getString("id").orEmpty()
+                IdeaDetailScreen(
+                    id = id,
+                    ideas = tabs.getValue(RecordTab.IDEAS),
+                    content = tabs.getValue(RecordTab.CONTENT),
+                    performance = tabs.getValue(RecordTab.PERFORMANCE),
+                    role = auth.user.role,
+                    submit = submit,
+                    onBack = { nav.popBackStack() },
+                    onOpenContent = { nav.navigate("content/view/$it") },
+                    onLogContent = { nav.navigate("content/new/$id") },
+                    onSetStatus = { status, note -> vm.setIdeaStatus(listOf(id), status, note) {} },
                 )
             }
             composable("ideas/new") {

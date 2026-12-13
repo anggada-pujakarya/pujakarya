@@ -12,13 +12,30 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.material3.Card
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -109,7 +126,7 @@ fun ContentListScreen(
 }
 
 @Composable
-private fun MetricsLine(p: SheetRow) {
+internal fun MetricsLine(p: SheetRow) {
     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         listOf("Views", "Likes", "Comments", "Shares").forEach { k ->
             Column {
@@ -127,6 +144,8 @@ fun ContentDetailScreen(
     performance: TabData,
     onBack: () -> Unit,
     onAddPerformance: () -> Unit,
+    onOpenIdea: (String) -> Unit = {},
+    ideaTitle: (String) -> String = { it },
 ) {
     val context = LocalContext.current
     val row = content.rows.firstOrNull { it.id == id }
@@ -141,6 +160,7 @@ fun ContentDetailScreen(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        if (row["Idea ID"].isNotBlank()) TextButton(onClick = { onOpenIdea(row["Idea ID"]) }) { Text(t("Idea: {0}", ideaTitle(row["Idea ID"]))) }
         if (row["Program / Campaign"].isNotBlank()) Text(t("Program: {0}", row["Program / Campaign"]), style = MaterialTheme.typography.bodyMedium)
         if (row["Notes"].isNotBlank()) {
             Spacer(Modifier.height(8.dp))
@@ -187,7 +207,15 @@ fun ContentDetailScreen(
 }
 
 @Composable
-fun ContentFormScreen(submit: SubmitState, onBack: () -> Unit, onSubmit: (Map<String, Any?>) -> Unit) {
+fun ContentFormScreen(
+    submit: SubmitState,
+    ideas: TabData,
+    initialIdeaId: String,
+    onBack: () -> Unit,
+    onSubmit: (Map<String, Any?>) -> Unit,
+) {
+    var ideaId by rememberSaveable { mutableStateOf(initialIdeaId) }
+    var pickIdea by remember { mutableStateOf(false) }
     var title by rememberSaveable { mutableStateOf("") }
     var platform by rememberSaveable { mutableStateOf("") }
     var format by rememberSaveable { mutableStateOf("") }
@@ -198,8 +226,15 @@ fun ContentFormScreen(submit: SubmitState, onBack: () -> Unit, onSubmit: (Map<St
     var tried by rememberSaveable { mutableStateOf(false) }
     val valid = title.isNotBlank() && platform.isNotBlank() && format.isNotBlank()
 
+    val idea = ideas.rows.firstOrNull { it.id == ideaId }
+    LaunchedEffect(idea) { if (idea != null && title.isBlank()) title = idea["Title"] }
     FormPage("Log content", onBack) {
         Hint("Record a piece that has been published on one of our channels.")
+        SectionLabel("From idea")
+        OutlinedButton(onClick = { pickIdea = true }, modifier = Modifier.fillMaxWidth()) {
+            Text(idea?.let { t("Idea: {0}", it["Title"]) } ?: t("Link to an idea (optional)"), maxLines = 1)
+        }
+        if (pickIdea) IdeaPickerDialog(ideas, onDismiss = { pickIdea = false }) { ideaId = it; pickIdea = false }
         Field("Title", title, { title = it }, isError = tried && title.isBlank())
         SectionLabel("Platform")
         ChoiceChips(Choices.platforms, platform, { platform = it })
@@ -216,11 +251,39 @@ fun ContentFormScreen(submit: SubmitState, onBack: () -> Unit, onSubmit: (Map<St
             if (valid) onSubmit(
                 mapOf(
                     "Title" to title.trim(), "Platform" to platform, "Format" to format, "Published Date" to date,
-                    "URL" to url.trim(), "Program / Campaign" to campaign.trim(), "Notes" to notes.trim(),
+                    "URL" to url.trim(), "Program / Campaign" to campaign.trim(), "Notes" to notes.trim(), "Idea ID" to ideaId,
                 ),
             )
         }
     }
+}
+
+/** Pick the idea a piece of content came from: approved and in-production ideas first, searchable. */
+@Composable
+fun IdeaPickerDialog(ideas: TabData, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    var q by remember { mutableStateOf("") }
+    val order = mapOf("In production" to 0, "Approved" to 1, "New" to 2, "Published" to 3, "Rejected" to 4)
+    val list = ideas.rows.filter { it.id.isNotBlank() && IdeaFilter(query = q).matches(it) }
+        .sortedBy { order[ideaStatus(it)] ?: 5 }.take(60)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(t("Pick the idea this content came from"), style = MaterialTheme.typography.titleLarge) },
+        text = {
+            Column {
+                OutlinedTextField(q, { q = it }, placeholder = { Text(t("Search ideas")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                LazyColumn(Modifier.heightIn(max = 380.dp).padding(top = 8.dp)) {
+                    item { TextButton(onClick = { onPick("") }) { Text(t("None")) } }
+                    items(list, key = { it.id }) { row ->
+                        Column(Modifier.fillMaxWidth().clickable { onPick(row.id) }.padding(vertical = 8.dp)) {
+                            Text(row["Title"], style = MaterialTheme.typography.titleSmall)
+                            Text(listOf(t(ideaStatus(row)), t(row["Category"]), row.by).joinToString(" · "), style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(t("Cancel")) } },
+    )
 }
 
 @Composable

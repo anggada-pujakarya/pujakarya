@@ -15,13 +15,18 @@
  *   ALLOWED_GOOGLE_DOMAINS  optional, e.g. "pujakarya.net": Google accounts on these domains are let in automatically
  *   ANDROID_CLIENT_ID       optional, the Android OAuth client ID; when set, Google tokens from other apps are refused
  *   DAILY_IDEA_QUOTA        optional, default 5
+ *   BACKUP_FOLDER_ID        optional, Drive folder for the daily copy of this Sheet (menu: PUJAKARYA → Turn on daily backup)
+ *   BACKUP_KEEP             optional, how many daily backups to keep, default 30
+ *   WEEKLY_IDEA_QUOTA       optional, default 35
+ *   WEEKLY_DEADLINE         optional, default "FRI 19:00" (Jakarta time). A week runs from one deadline to the next,
+ *                           so ideas sent after Friday 19:00 count toward the following week.
  */
 
 var TABS = {
-  Content: ['ID', 'Submitted At', 'Submitted By', 'Submitter Name', 'Title', 'Platform', 'Format', 'Published Date', 'URL', 'Program / Campaign', 'Notes'],
+  Content: ['ID', 'Submitted At', 'Submitted By', 'Submitter Name', 'Title', 'Platform', 'Format', 'Published Date', 'URL', 'Program / Campaign', 'Notes', 'Idea ID'],
   Performance: ['ID', 'Content ID', 'Content Title', 'Submitted At', 'Submitted By', 'Submitter Name', 'Metric Date', 'Views', 'Reach', 'Likes', 'Comments', 'Shares', 'Saves', 'Watch Time', 'Notes'],
   References: ['ID', 'Submitted At', 'Submitted By', 'Submitter Name', 'Type', 'Title', 'Link', 'Drive Files', 'Category', 'Tags', 'Notes'],
-  Ideas: ['ID', 'Submitted At', 'Submitted By', 'Submitter Name', 'Category', 'Title', 'Description', 'Topics', 'Platforms', 'Target Audience', 'Reference Links', 'Drive Files', 'Event Date', 'Location', 'Estimated Budget', 'Status', 'Approved By', 'Approved At'],
+  Ideas: ['ID', 'Submitted At', 'Submitted By', 'Submitter Name', 'Category', 'Title', 'Description', 'Topics', 'Platforms', 'Target Audience', 'Reference Links', 'Drive Files', 'Event Date', 'Location', 'Estimated Budget', 'Status', 'Approved By', 'Approved At', 'Status Note', 'Status Updated By', 'Status Updated At', 'Content IDs'],
   Trends: ['ID', 'Spotted Date', 'Submitted At', 'Submitted By', 'Submitter Name', 'Topic', 'Platform', 'Link', 'Description', 'Why It Matters', 'Momentum', 'Tags']
 };
 var PREFIX = { Content: 'CT', Performance: 'PF', References: 'RF', Ideas: 'ID', Trends: 'TR' };
@@ -71,6 +76,7 @@ function handle_(req) {
     case 'teamQuota': return teamQuota_(user, req);
     case 'approveIdeas': return approveIdeas_(user, req);
     case 'myApprovals': return myApprovals_(user, req);
+    case 'setIdeaStatus': return setIdeaStatus_(user, req);
   }
   throw fail_('Unknown action: ' + req.action, 'bad_request');
 }
@@ -207,7 +213,8 @@ function publicUser_(u) {
     quotaExempt: role === 'Super Admin',
     hasPassword: !!u['Password Hash'],
     mustChangePassword: !!u['Password Hash'] && /^(true|yes|y|1)$/i.test(String(u['Must Change Password'] || '')),
-    dailyIdeaQuota: Number(prop_('DAILY_IDEA_QUOTA', '5')) || 5
+    dailyIdeaQuota: Number(prop_('DAILY_IDEA_QUOTA', '5')) || 5,
+    weeklyIdeaQuota: weeklyQuota_()
   };
 }
 
@@ -347,7 +354,10 @@ function append_(u, req) {
   });
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
-  try { t.sheet.appendRow(row); } finally { lock.releaseLock(); }
+  try {
+    t.sheet.appendRow(row);
+    if (req.tab === 'Content' && v['Idea ID']) linkContentToIdea_(String(v['Idea ID']), id, u);
+  } finally { lock.releaseLock(); }
   var out = { id: id };
   if (req.tab === 'Ideas') out.quota = quotaFor_(u, today_());
   return out;
@@ -396,6 +406,42 @@ function startUpload_(u, req) {
 
 // --------------------------------------------------------------------------- Daily idea quota
 
+var DAYS_ = { MON: 1, TUE: 2, WED: 3, THU: 4, FRI: 5, SAT: 6, SUN: 7 };
+
+/** The current weekly window in script time: { start, deadline } as "yyyy-MM-dd HH:mm" (start exclusive, deadline inclusive). */
+function weekWindow_(ref) {
+  var spec = prop_('WEEKLY_DEADLINE', 'FRI 19:00').toUpperCase().split(/\s+/);
+  var day = DAYS_[spec[0]] || 5;
+  var hm = /^\d{1,2}:\d{2}$/.test(spec[1] || '') ? ('0' + spec[1]).slice(-5) : '19:00';
+  var now = ref || new Date();
+  var nowStamp = Utilities.formatDate(now, tz_(), 'yyyy-MM-dd HH:mm');
+  for (var k = 0; k <= 7; k++) {
+    var d = new Date(now.getTime() + k * 86400000);
+    if (Number(Utilities.formatDate(d, tz_(), 'u')) !== day) continue;
+    var deadline = Utilities.formatDate(d, tz_(), 'yyyy-MM-dd') + ' ' + hm;
+    if (deadline < nowStamp) continue;
+    var start = Utilities.formatDate(new Date(d.getTime() - 7 * 86400000), tz_(), 'yyyy-MM-dd') + ' ' + hm;
+    return { start: start, deadline: deadline };
+  }
+  return { start: nowStamp, deadline: nowStamp };
+}
+
+function weekCounts_(win) {
+  var t = readTable_('Ideas');
+  var iAt = t.header.indexOf('Submitted At'), iBy = t.header.indexOf('Submitted By');
+  var counts = {};
+  t.rows.forEach(function (r) {
+    var at = cellText_(r[iAt]).substring(0, 16);
+    if (at > win.start && at <= win.deadline) {
+      var k = String(r[iBy]).trim().toLowerCase();
+      counts[k] = (counts[k] || 0) + 1;
+    }
+  });
+  return counts;
+}
+
+function weeklyQuota_() { return Number(prop_('WEEKLY_IDEA_QUOTA', '35')) || 35; }
+
 function ideaCounts_(date) {
   var t = readTable_('Ideas');
   var iAt = t.header.indexOf('Submitted At'), iBy = t.header.indexOf('Submitted By');
@@ -412,23 +458,38 @@ function ideaCounts_(date) {
 function quotaFor_(u, date) {
   var p = publicUser_(u);
   var count = ideaCounts_(date)[p.key.toLowerCase()] || 0;
-  return { date: date, ideas: count, required: p.quotaExempt ? 0 : p.dailyIdeaQuota, exempt: p.quotaExempt, done: p.quotaExempt || count >= p.dailyIdeaQuota };
+  var win = weekWindow_();
+  var week = weekCounts_(win)[p.key.toLowerCase()] || 0;
+  var weekly = weeklyQuota_();
+  return {
+    date: date, ideas: count, required: p.quotaExempt ? 0 : p.dailyIdeaQuota, exempt: p.quotaExempt,
+    done: p.quotaExempt || count >= p.dailyIdeaQuota,
+    weekIdeas: week, weekRequired: p.quotaExempt ? 0 : weekly, weekDone: p.quotaExempt || week >= weekly,
+    weekStart: win.start, weekDeadline: win.deadline
+  };
 }
 
 function teamQuota_(u, req) {
   if (publicUser_(u).isAdmin !== true) throw fail_('Only admins can see the team overview.', 'forbidden');
   var date = String(req.date || today_());
   var counts = ideaCounts_(date);
+  var win = weekWindow_(new Date(date + 'T12:00:00+07:00'));
+  var wcounts = weekCounts_(win);
+  var weekly = weeklyQuota_();
   var t = readTable_(USERS);
   var people = t.rows.map(function (r) { return rowObject_(t.header, r); })
     .filter(function (x) { return userKey_(x) && isActive_(x); })
     .map(function (x) {
       var p = publicUser_(x);
       var c = counts[p.key.toLowerCase()] || 0;
-      return { key: p.key, name: p.name, role: p.role, ideas: c, required: p.quotaExempt ? 0 : p.dailyIdeaQuota, exempt: p.quotaExempt, done: p.quotaExempt || c >= p.dailyIdeaQuota };
+      var w = wcounts[p.key.toLowerCase()] || 0;
+      return {
+        key: p.key, name: p.name, role: p.role, ideas: c, required: p.quotaExempt ? 0 : p.dailyIdeaQuota, exempt: p.quotaExempt,
+        done: p.quotaExempt || c >= p.dailyIdeaQuota, weekIdeas: w, weekRequired: p.quotaExempt ? 0 : weekly, weekDone: p.quotaExempt || w >= weekly
+      };
     });
   people.sort(function (a, b) { return (a.done - b.done) || (a.ideas - b.ideas) || a.name.localeCompare(b.name); });
-  return { date: date, people: people, sheetUrl: ss_().getUrl() };
+  return { date: date, people: people, sheetUrl: ss_().getUrl(), weekStart: win.start, weekDeadline: win.deadline };
 }
 
 // --------------------------------------------------------------------------- Idea approval
@@ -445,10 +506,13 @@ function approveIdeas_(u, req) {
     var iId = t.header.indexOf('ID'), iStatus = t.header.indexOf('Status');
     var iBy = t.header.indexOf('Approved By'), iAt = t.header.indexOf('Approved At');
     var stamp = now_(), who = u['Name'] || userKey_(u), n = 0;
+    var iSBy = t.header.indexOf('Status Updated By'), iSAt = t.header.indexOf('Status Updated At');
     t.rows.forEach(function (r, i) {
       if (ids.indexOf(String(r[iId])) >= 0 && !r[iAt]) {
         var row = i + 2;
         t.sheet.getRange(row, iStatus + 1).setValue('Approved');
+        if (iSBy >= 0) t.sheet.getRange(row, iSBy + 1).setValue(who);
+        if (iSAt >= 0) t.sheet.getRange(row, iSAt + 1).setValue(stamp);
         t.sheet.getRange(row, iBy + 1).setValue(who);
         t.sheet.getRange(row, iAt + 1).setValue(stamp);
         n++;
@@ -456,6 +520,57 @@ function approveIdeas_(u, req) {
     });
     return { approved: n, at: stamp };
   } finally { lock.releaseLock(); }
+}
+
+var IDEA_STATUSES = ['New', 'Approved', 'In production', 'Published', 'Rejected'];
+
+/**
+ * Moves ideas through the pipeline: New → Approved → In production → Published, or Rejected (with a note).
+ * Approving or rejecting is for Super Admins; Admins can mark ideas In production or Published.
+ */
+function setIdeaStatus_(u, req) {
+  var role = roleOf_(u);
+  var status = String(req.status || '');
+  if (IDEA_STATUSES.indexOf(status) < 0) throw fail_('Unknown status: ' + status, 'bad_request');
+  if (role === 'Employee') throw fail_('Only admins can change an idea status.', 'forbidden');
+  if ((status === 'Approved' || status === 'Rejected' || status === 'New') && role !== 'Super Admin') {
+    throw fail_('Only Super Admins can approve or reject ideas.', 'forbidden');
+  }
+  if (status === 'Approved') return approveIdeas_(u, req);
+  var ids = (req.ids || []).map(String);
+  var note = String(req.note || '').substring(0, 500);
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var t = readTable_('Ideas');
+    var h = t.header, stamp = now_(), who = u['Name'] || userKey_(u), n = 0;
+    t.rows.forEach(function (r, i) {
+      if (ids.indexOf(String(r[h.indexOf('ID')])) < 0) return;
+      var row = i + 2;
+      t.sheet.getRange(row, h.indexOf('Status') + 1).setValue(status);
+      t.sheet.getRange(row, h.indexOf('Status Note') + 1).setValue(/^[=+\-@]/.test(note) ? "'" + note : note);
+      t.sheet.getRange(row, h.indexOf('Status Updated By') + 1).setValue(who);
+      t.sheet.getRange(row, h.indexOf('Status Updated At') + 1).setValue(stamp);
+      n++;
+    });
+    return { updated: n };
+  } finally { lock.releaseLock(); }
+}
+
+/** Called when content is logged "from an idea": records the content ID on the idea and marks it Published. */
+function linkContentToIdea_(ideaId, contentId, u) {
+  var t = readTable_('Ideas');
+  var h = t.header;
+  for (var i = 0; i < t.rows.length; i++) {
+    if (String(t.rows[i][h.indexOf('ID')]) !== ideaId) continue;
+    var row = i + 2;
+    var existing = cellText_(t.rows[i][h.indexOf('Content IDs')]);
+    t.sheet.getRange(row, h.indexOf('Content IDs') + 1).setValue(existing ? existing + ', ' + contentId : contentId);
+    t.sheet.getRange(row, h.indexOf('Status') + 1).setValue('Published');
+    t.sheet.getRange(row, h.indexOf('Status Updated By') + 1).setValue(u['Name'] || userKey_(u));
+    t.sheet.getRange(row, h.indexOf('Status Updated At') + 1).setValue(now_());
+    return;
+  }
 }
 
 /** Ideas by the signed-in person approved at or after [since] (the app drops ones it already announced) ("yyyy-MM-dd HH:mm"; empty = last 7 days). */
@@ -480,6 +595,9 @@ function onOpen() {
   SpreadsheetApp.getUi().createMenu('PUJAKARYA')
     .addItem('Set up tabs', 'menuSetUpTabs')
     .addItem('Set password for a user…', 'menuSetPassword')
+    .addSeparator()
+    .addItem('Back up now', 'menuBackupNow')
+    .addItem('Turn on daily backup (02:00)', 'menuEnableBackup')
     .addToUi();
 }
 
@@ -502,3 +620,38 @@ function menuSetPassword() {
   ui.alert('Starting password set for ' + (u['Name'] || userKey_(u)) + '. Share it privately; the app will ask them to choose a new one at first sign-in.');
 }
 
+
+// --------------------------------------------------------------------------- Drive backup
+
+/** Copies this Sheet into BACKUP_FOLDER_ID as "PUJAKARYA Records backup yyyy-MM-dd HHmm" and keeps the newest BACKUP_KEEP copies. */
+function backupNow() {
+  var folderId = prop_('BACKUP_FOLDER_ID');
+  if (!folderId) throw new Error('Set the script property BACKUP_FOLDER_ID to a Drive folder ID first.');
+  var folder = DriveApp.getFolderById(folderId);
+  var prefix = 'PUJAKARYA Records backup ';
+  var name = prefix + Utilities.formatDate(new Date(), tz_(), 'yyyy-MM-dd HHmm');
+  DriveApp.getFileById(ss_().getId()).makeCopy(name, folder);
+  var keep = Number(prop_('BACKUP_KEEP', '30')) || 30;
+  var copies = [];
+  var it = folder.getFiles();
+  while (it.hasNext()) {
+    var f = it.next();
+    if (f.getName().indexOf(prefix) === 0) copies.push(f);
+  }
+  copies.sort(function (a, b) { return b.getName() < a.getName() ? -1 : 1; });
+  copies.slice(keep).forEach(function (f) { f.setTrashed(true); });
+  return name;
+}
+
+function menuBackupNow() {
+  var name = backupNow();
+  SpreadsheetApp.getUi().alert('Backup saved: ' + name);
+}
+
+function menuEnableBackup() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === 'backupNow') ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger('backupNow').timeBased().everyDays(1).atHour(2).inTimezone(tz_()).create();
+  SpreadsheetApp.getUi().alert('Daily backup is on. A copy of this Sheet is saved every night around 02:00 WIB.');
+}

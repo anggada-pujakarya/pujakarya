@@ -1,9 +1,21 @@
 package com.pujakarya.tracker.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.FilterList
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import com.pujakarya.tracker.data.SheetRow
+import com.pujakarya.tracker.ui.components.Badge
 import com.pujakarya.tracker.ui.t
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -70,6 +82,35 @@ fun ideaIcon(category: String): ImageVector = when (category) {
     else -> Icons.Outlined.Lightbulb
 }
 
+/** Filters for the idea bank. Empty values mean "any". */
+data class IdeaFilter(
+    val query: String = "",
+    val category: String = "",
+    val status: String = "",
+    val submitter: String = "",
+    val from: String = "",
+    val to: String = "",
+) {
+    val active get() = listOf(category, status, submitter, from, to).count { it.isNotBlank() }
+
+    fun matches(row: SheetRow): Boolean {
+        if (category.isNotBlank() && row["Category"] != category) return false
+        if (status.isNotBlank() && ideaStatus(row) != status) return false
+        if (submitter.isNotBlank() && row.by != submitter) return false
+        val date = row["Submitted At"].take(10)
+        if (from.isNotBlank() && date < from) return false
+        if (to.isNotBlank() && date > to) return false
+        if (query.isNotBlank()) {
+            val hay = listOf("Title", "Description", "Topics", "Platforms", "Target Audience", "Location", "Category", "Submitter Name", "ID")
+                .joinToString(" ") { row[it] }.lowercase()
+            if (query.lowercase().split(Regex("\\s+")).any { it.isNotBlank() && it !in hay }) return false
+        }
+        return true
+    }
+}
+
+fun ideaStatus(row: SheetRow): String = row["Status"].ifBlank { "New" }
+
 @Composable
 fun IdeasScreen(
     ideas: TabData,
@@ -78,12 +119,21 @@ fun IdeasScreen(
     submit: SubmitState,
     onRefresh: () -> Unit,
     onNew: () -> Unit,
+    onOpen: (String) -> Unit,
     onApprove: (List<String>, () -> Unit) -> Unit,
 ) {
-    val context = LocalContext.current
     var selected by rememberSaveable { mutableStateOf(setOf<String>()) }
+    var query by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable { mutableStateOf("") }
-    val rows = ideas.rows.filter { category.isBlank() || it["Category"] == category }
+    var status by rememberSaveable { mutableStateOf("") }
+    var submitter by rememberSaveable { mutableStateOf("") }
+    var from by rememberSaveable { mutableStateOf("") }
+    var to by rememberSaveable { mutableStateOf("") }
+    var showFilters by rememberSaveable { mutableStateOf(false) }
+    val filter = IdeaFilter(query, category, status, submitter, from, to)
+    val rows = ideas.rows.filter { filter.matches(it) }
+    val submitters = ideas.rows.map { it.by }.filter { it.isNotBlank() }.distinct().sorted()
+
     Box(Modifier.fillMaxSize()) {
         AdaptiveList {
             fullItem {
@@ -93,7 +143,51 @@ fun IdeasScreen(
                 if (ideas.loading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp))
                 ideas.error?.let { ErrorBanner(it, onRefresh) }
                 QuotaCard(quota, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
-                ChoiceChips(Choices.ideaCategories, category, { category = it }, Modifier.padding(horizontal = 16.dp), allowNone = true)
+                Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        placeholder = { Text(t("Search ideas")) },
+                        leadingIcon = { Icon(Icons.Outlined.Search, null) },
+                        trailingIcon = if (query.isNotEmpty()) ({ IconButton(onClick = { query = "" }) { Icon(Icons.Outlined.Close, t("Clear")) } }) else null,
+                        singleLine = true,
+                        shape = MaterialTheme.shapes.large,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    FilterChip(
+                        selected = showFilters || filter.active > 0,
+                        onClick = { showFilters = !showFilters },
+                        leadingIcon = { Icon(Icons.Outlined.FilterList, null) },
+                        label = { Text(if (filter.active > 0) t("Filters ({0})", filter.active) else t("Filters")) },
+                    )
+                }
+                AnimatedVisibility(showFilters) {
+                    Column(Modifier.padding(horizontal = 16.dp)) {
+                        SectionLabel("Category")
+                        ChoiceChips(Choices.ideaCategories, category, { category = it }, allowNone = true)
+                        SectionLabel("Status")
+                        ChoiceChips(Choices.ideaStatuses, status, { status = it }, allowNone = true)
+                        if (submitters.size > 1) {
+                            SectionLabel("Submitted by")
+                            ChoiceChips(submitters, submitter, { submitter = it }, allowNone = true)
+                        }
+                        SectionLabel("Submitted between")
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            DateField("From", from, { from = it }, Modifier.weight(1f))
+                            DateField("To", to, { to = it }, Modifier.weight(1f))
+                        }
+                        TextButton(onClick = { category = ""; status = ""; submitter = ""; from = ""; to = "" }) { Text(t("Clear filters")) }
+                    }
+                }
+                if (filter.active > 0 || query.isNotBlank()) {
+                    Text(
+                        t("{0} of {1} ideas", rows.size, ideas.rows.size),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                    )
+                }
                 if (canApprove) Text(
                     t("Long-press or tick ideas, then Confirm to approve them."),
                     style = MaterialTheme.typography.bodySmall,
@@ -102,31 +196,31 @@ fun IdeasScreen(
                 )
             }
             if (ideas.loaded && rows.isEmpty() && ideas.error == null) {
-                fullItem { EmptyState("No ideas yet", "Every program starts as a rough thought. Share yours.", "Pitch an idea", onNew) }
+                fullItem {
+                    if (ideas.rows.isEmpty()) EmptyState("No ideas yet", "Every program starts as a rough thought. Share yours.", "Pitch an idea", onNew)
+                    else EmptyState("No matches", "Try other words or clear the filters.")
+                }
             }
             items(rows, key = { it.id.ifBlank { "row${it.index}" } }) { row ->
                 val extra = listOf(row["Event Date"], row["Location"]).filter { it.isNotBlank() }.joinToString(" · ")
-                val approved = row["Approved At"].isNotBlank() || row["Status"].equals("Approved", ignoreCase = true)
-                val selectable = canApprove && !approved && row.id.isNotBlank()
+                val st = ideaStatus(row)
+                val selectable = canApprove && st == "New" && row.id.isNotBlank()
                 val isSelected = row.id in selected
                 val toggle = { selected = if (isSelected) selected - row.id else selected + row.id }
                 RecordCard(
                     title = row["Title"],
-                    meta = listOf(row["Category"], row["Platforms"], row.by, row["Submitted At"].take(10))
-                        .filter { it.isNotBlank() }.joinToString(" · "),
+                    meta = listOf(t(row["Category"]), row.by, row["Submitted At"]).filter { it.isNotBlank() }.joinToString(" · "),
                     body = listOf(
                         row["Description"], extra,
                         row["Topics"].takeIf { it.isNotBlank() }?.let { t("Topics: {0}", it) }.orEmpty(),
-                        row["Approved By"].takeIf { approved && it.isNotBlank() }?.let { t("Approved by {0}", it) }.orEmpty(),
-                    )
-                        .filter { it.isNotBlank() }.joinToString("\n"),
-                    badge = row["Status"].ifBlank { null },
+                        row["Status Note"].takeIf { it.isNotBlank() && st == "Rejected" }?.let { t("Note: {0}", it) }.orEmpty(),
+                    ).filter { it.isNotBlank() }.joinToString("\n"),
+                    badge = st,
                     icon = ideaIcon(row["Category"]),
                     badge2 = row["Drive Files"].lines().count { it.isNotBlank() }.takeIf { it > 0 }?.let { t(if (it > 1) "{0} files" else "{0} file", it) },
                     selected = isSelected,
                     onLongClick = if (selectable) toggle else null,
-                    onClick = if (selectable && selected.isNotEmpty()) toggle
-                    else (firstUrl(row["Drive Files"]) ?: firstUrl(row["Reference Links"]))?.let { url -> { openUrl(context, url) } },
+                    onClick = if (selectable && selected.isNotEmpty()) toggle else ({ if (row.id.isNotBlank()) onOpen(row.id) }),
                     footer = if (selectable) {
                         {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -164,6 +258,87 @@ fun IdeasScreen(
             contentColor = MaterialTheme.colorScheme.onPrimary,
             modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
         )
+    }
+}
+
+/** One idea, its pipeline status, linked content and performance. Admins move it along the pipeline here. */
+@Composable
+fun IdeaDetailScreen(
+    id: String,
+    ideas: TabData,
+    content: TabData,
+    performance: TabData,
+    role: String,
+    submit: SubmitState,
+    onBack: () -> Unit,
+    onOpenContent: (String) -> Unit,
+    onLogContent: () -> Unit,
+    onSetStatus: (String, String) -> Unit,
+) {
+    val context = LocalContext.current
+    val row = ideas.rows.firstOrNull { it.id == id }
+    var pending by remember { mutableStateOf<String?>(null) }
+    var note by rememberSaveable { mutableStateOf("") }
+    FormPage(row?.get("Title")?.ifBlank { null } ?: "Ideas", onBack) {
+        if (row == null) {
+            EmptyState("Not found", "This record may have been removed from the sheet.")
+            return@FormPage
+        }
+        val st = ideaStatus(row)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Badge(st)
+            Spacer(Modifier.width(8.dp))
+            Text(listOf(t(row["Category"]), row.by, row["Submitted At"]).filter { it.isNotBlank() }.joinToString(" · "),
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (row["Status Updated By"].isNotBlank()) {
+            Hint(t("{0} by {1} on {2}", t(st), row["Status Updated By"], row["Status Updated At"]))
+        }
+        if (row["Status Note"].isNotBlank()) Text(t("Note: {0}", row["Status Note"]), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+        Spacer(Modifier.height(10.dp))
+        Text(row["Description"], style = MaterialTheme.typography.bodyLarge)
+        listOf("Topics", "Platforms", "Target Audience", "Event Date", "Location", "Estimated Budget").forEach { k ->
+            if (row[k].isNotBlank()) Text("${t(k)}: ${row[k]}", style = MaterialTheme.typography.bodyMedium)
+        }
+        val links = (row["Reference Links"].lines() + row["Drive Files"].lines()).mapNotNull { firstUrl(it) }
+        if (links.isNotEmpty()) {
+            SectionLabel("References")
+            links.forEach { url -> TextButton(onClick = { openUrl(context, url) }) { Text(url, maxLines = 1) } }
+        }
+
+        SectionLabel("Published from this idea")
+        val linked = content.rows.filter { it["Idea ID"] == id }
+        val latest = latestPerformance(performance.rows)
+        if (linked.isEmpty()) Hint("No content is linked yet. When it goes live, log it from here.")
+        linked.forEach { c ->
+            val p = latest[c.id]
+            RecordCard(
+                title = c["Title"],
+                meta = listOf(c["Platform"], c["Format"], c["Published Date"]).filter { it.isNotBlank() }.joinToString(" · "),
+                badge = if (p == null) "No metrics" else null,
+                footer = p?.let { { MetricsLine(it) } },
+                onClick = { onOpenContent(c.id) },
+                modifier = Modifier.padding(vertical = 4.dp),
+            )
+        }
+        if (st == "Approved" || st == "In production" || st == "Published") {
+            OutlinedButton(onClick = onLogContent, modifier = Modifier.padding(top = 6.dp)) { Text(t("Log content from this idea")) }
+        }
+
+        val canMove = role == "Super Admin" || role == "Admin"
+        if (canMove) {
+            SectionLabel("Move to")
+            val allowed = if (role == "Super Admin") Choices.ideaStatuses else listOf("In production", "Published")
+            ChoiceChips(allowed.filter { it != st }, pending, { pending = it.ifBlank { null } }, allowNone = true)
+            if (pending == "Rejected") Field("Reason (shown to the submitter)", note, { note = it }, singleLine = false, minLines = 2)
+            if (pending != null) {
+                SubmitButton(t("Set status: {0}", t(pending!!)), submit.busy, submit.progress) {
+                    onSetStatus(pending!!, if (pending == "Rejected") note.trim() else "")
+                    pending = null
+                }
+            }
+        }
+        Spacer(Modifier.height(24.dp))
     }
 }
 

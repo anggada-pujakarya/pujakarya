@@ -98,6 +98,11 @@ fun ChangePasswordScreen(
     }
 }
 
+/** "2026-12-18 19:00" → "Fri, 18 Dec 19:00" in the chosen language. */
+fun deadlineLabel(stamp: String): String = runCatching {
+    java.time.LocalDateTime.parse(stamp.replace(' ', 'T')).format(DateTimeFormatter.ofPattern("EEE, d MMM HH:mm", I18n.locale))
+}.getOrDefault(stamp)
+
 /** Today's idea progress for the signed-in person. */
 @Composable
 fun QuotaCard(quota: Quota?, modifier: Modifier = Modifier, onAdd: (() -> Unit)? = null) {
@@ -123,6 +128,20 @@ fun QuotaCard(quota: Quota?, modifier: Modifier = Modifier, onAdd: (() -> Unit)?
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (quota.weekRequired > 0) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(t("This week: {0} of {1}", quota.weekIdeas, quota.weekRequired), style = MaterialTheme.typography.titleSmall)
+                    LinearProgressIndicator(
+                        progress = { (quota.weekIdeas.toFloat() / quota.weekRequired).coerceAtMost(1f) },
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        color = MaterialTheme.colorScheme.secondary,
+                    )
+                    Text(
+                        if (quota.weekDone) t("Weekly target done.") else t("Due {0} WIB", deadlineLabel(quota.weekDeadline)),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             if (!quota.done && onAdd != null) {
                 Spacer(Modifier.width(12.dp))
@@ -153,6 +172,7 @@ fun TeamScreen(team: TeamState, onBack: () -> Unit, onLoad: (String) -> Unit) {
         team.data?.let { data ->
             val counted = data.people.filter { !it.exempt }
             SectionLabel(t("{0} of {1} reached the quota", counted.count { it.done }, counted.size))
+            if (data.weekDeadline.isNotBlank()) Hint(t("Week until {0} WIB", deadlineLabel(data.weekDeadline)))
             data.people.forEach { p ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(
@@ -165,7 +185,14 @@ fun TeamScreen(team: TeamState, onBack: () -> Unit, onLoad: (String) -> Unit) {
                         Text(p.name, style = MaterialTheme.typography.titleSmall)
                         Text(p.role + (if (p.exempt) " · " + t("exempt") else ""), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Text(if (p.exempt) "${p.ideas}" else "${p.ideas} / ${p.required}", style = MaterialTheme.typography.titleMedium)
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(if (p.exempt) "${p.ideas}" else "${p.ideas} / ${p.required}", style = MaterialTheme.typography.titleMedium)
+                        if (!p.exempt) Text(
+                            t("Week") + " ${p.weekIdeas} / ${p.weekRequired}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (p.weekDone) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                        )
+                    }
                 }
             }
             if (data.sheetUrl.isNotBlank()) TextButton(onClick = { openUrl(context, data.sheetUrl) }) { Text(t("Open the Google Sheet")) }

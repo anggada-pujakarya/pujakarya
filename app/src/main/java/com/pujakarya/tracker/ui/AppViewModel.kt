@@ -251,6 +251,19 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _submit.value = SubmitState()
     }
 
+    fun setIdeaStatus(ids: List<String>, status: String, note: String, onDone: () -> Unit) = viewModelScope.launch {
+        if (ids.isEmpty() || _submit.value.busy) return@launch
+        _submit.value = SubmitState(busy = true, progress = "Saving…")
+        guarded { backend.setIdeaStatus(ids, status, note) }
+            .onSuccess {
+                toast("Status updated: {0}", t(status))
+                refresh(RecordTab.IDEAS)
+                onDone()
+            }
+            .onFailure { e -> if (e !is SessionExpiredException) toast(e.message ?: "Could not save") }
+        _submit.value = SubmitState()
+    }
+
     // ------------------------------------------------------------------ Language & text size
 
     private val _textScale = MutableStateFlow(app.settings.textScale)
