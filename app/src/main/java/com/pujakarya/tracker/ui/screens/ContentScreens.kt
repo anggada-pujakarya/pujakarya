@@ -1,0 +1,265 @@
+package com.pujakarya.tracker.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Insights
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.PlayCircle
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.pujakarya.tracker.data.Choices
+import com.pujakarya.tracker.data.Records
+import com.pujakarya.tracker.data.SheetRow
+import com.pujakarya.tracker.ui.SubmitState
+import com.pujakarya.tracker.ui.TabData
+import com.pujakarya.tracker.ui.components.ChoiceChips
+import com.pujakarya.tracker.ui.components.DateField
+import com.pujakarya.tracker.ui.components.EmptyState
+import com.pujakarya.tracker.ui.components.ErrorBanner
+import com.pujakarya.tracker.ui.components.Field
+import com.pujakarya.tracker.ui.components.RecordCard
+import com.pujakarya.tracker.ui.components.ScreenHeader
+import com.pujakarya.tracker.ui.components.SectionLabel
+import com.pujakarya.tracker.ui.components.SubmitButton
+
+/** Latest performance entry per content ID. */
+fun latestPerformance(perf: List<SheetRow>): Map<String, SheetRow> =
+    perf.groupBy { it["Content ID"] }.mapValues { (_, rows) ->
+        rows.maxBy { it["Metric Date"].ifBlank { it["Submitted At"] } + it["Submitted At"] }
+    }
+
+@Composable
+fun ContentListScreen(
+    content: TabData,
+    performance: TabData,
+    onRefresh: () -> Unit,
+    onNew: () -> Unit,
+    onOpen: (String) -> Unit,
+) {
+    var platform by rememberSaveable { mutableStateOf("") }
+    val latest = latestPerformance(performance.rows)
+    val rows = content.rows.filter { platform.isBlank() || it["Platform"] == platform }
+
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
+            item {
+                ScreenHeader("Content", "Published content, logged as company records.") {
+                    IconButton(onClick = onRefresh) { Icon(Icons.Outlined.Refresh, "Refresh") }
+                }
+                if (content.loading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp))
+                content.error?.let { ErrorBanner(it, onRefresh) }
+                ChoiceChips(Choices.platforms, platform, { platform = it }, Modifier.padding(horizontal = 16.dp), allowNone = true)
+            }
+            if (content.loaded && rows.isEmpty() && content.error == null) {
+                item { EmptyState("Nothing logged yet", "When a piece goes live, log it here so it becomes part of the company record.", "Log content", onNew) }
+            }
+            items(rows, key = { it.id.ifBlank { "row${it.rowNumber}" } }) { row ->
+                val p = latest[row.id]
+                RecordCard(
+                    title = row["Title"],
+                    meta = listOf(row["Platform"], row["Format"], row["Published Date"]).filter { it.isNotBlank() }.joinToString(" · "),
+                    body = row["Program / Campaign"].ifBlank { null },
+                    icon = Icons.Outlined.PlayCircle,
+                    badge = if (p == null) "No metrics" else null,
+                    footer = p?.let { { MetricsLine(it) } },
+                    onClick = { onOpen(row.id) },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp),
+                )
+            }
+        }
+        ExtendedFloatingActionButton(
+            onClick = onNew,
+            icon = { Icon(Icons.Outlined.Add, null) },
+            text = { Text("Log content") },
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
+        )
+    }
+}
+
+@Composable
+private fun MetricsLine(p: SheetRow) {
+    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        listOf("Views", "Likes", "Comments", "Shares").forEach { k ->
+            Column {
+                Text(compact(p.number(k)), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                Text(k, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+fun ContentDetailScreen(
+    id: String,
+    content: TabData,
+    performance: TabData,
+    onBack: () -> Unit,
+    onAddPerformance: () -> Unit,
+) {
+    val context = LocalContext.current
+    val row = content.rows.firstOrNull { it.id == id }
+    val history = performance.rows.filter { it["Content ID"] == id }
+    FormPage(row?.get("Title")?.ifBlank { null } ?: "Content", onBack) {
+        if (row == null) {
+            EmptyState("Not found", "This record may have been removed from the sheet.")
+            return@FormPage
+        }
+        Text(
+            listOf(row["Platform"], row["Format"], row["Published Date"]).filter { it.isNotBlank() }.joinToString(" · "),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (row["Program / Campaign"].isNotBlank()) Text("Program: ${row["Program / Campaign"]}", style = MaterialTheme.typography.bodyMedium)
+        if (row["Notes"].isNotBlank()) {
+            Spacer(Modifier.height(8.dp))
+            Text(row["Notes"], style = MaterialTheme.typography.bodyLarge)
+        }
+        Spacer(Modifier.height(6.dp))
+        Text("Logged by ${row.by} on ${row["Submitted At"]}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(Modifier.padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (row["URL"].isNotBlank()) {
+                OutlinedButton(onClick = { openUrl(context, row["URL"]) }) {
+                    Icon(Icons.AutoMirrored.Outlined.OpenInNew, null); Spacer(Modifier.padding(4.dp)); Text("Open post")
+                }
+            }
+            OutlinedButton(onClick = onAddPerformance) {
+                Icon(Icons.Outlined.Insights, null); Spacer(Modifier.padding(4.dp)); Text("Update metrics")
+            }
+        }
+        SectionLabel("Performance history")
+        if (history.isEmpty()) Hint("No metrics yet. Tap Update metrics after checking the platform's insights.")
+        history.forEach { p ->
+            Card(
+                Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+            ) {
+                Column(Modifier.padding(14.dp)) {
+                    Text("As of ${p["Metric Date"].ifBlank { p["Submitted At"] }}", style = MaterialTheme.typography.titleSmall)
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        listOf("Views", "Reach", "Likes", "Comments", "Shares", "Saves").forEach { k ->
+                            Column {
+                                Text(compact(p.number(k)), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                                Text(k, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                    if (p["Watch Time"].isNotBlank()) Text("Watch time: ${p["Watch Time"]}", style = MaterialTheme.typography.bodySmall)
+                    if (p["Notes"].isNotBlank()) Text(p["Notes"], style = MaterialTheme.typography.bodySmall)
+                    Text("by ${p.by}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+fun ContentFormScreen(submit: SubmitState, onBack: () -> Unit, onSubmit: (Map<String, Any?>) -> Unit) {
+    var title by rememberSaveable { mutableStateOf("") }
+    var platform by rememberSaveable { mutableStateOf("") }
+    var format by rememberSaveable { mutableStateOf("") }
+    var date by rememberSaveable { mutableStateOf(Records.today()) }
+    var url by rememberSaveable { mutableStateOf("") }
+    var campaign by rememberSaveable { mutableStateOf("") }
+    var notes by rememberSaveable { mutableStateOf("") }
+    var tried by rememberSaveable { mutableStateOf(false) }
+    val valid = title.isNotBlank() && platform.isNotBlank() && format.isNotBlank()
+
+    FormPage("Log content", onBack) {
+        Hint("Record a piece that has been published on one of our channels.")
+        Field("Title", title, { title = it }, isError = tried && title.isBlank())
+        SectionLabel("Platform")
+        ChoiceChips(Choices.platforms, platform, { platform = it })
+        SectionLabel("Format")
+        ChoiceChips(Choices.contentFormats, format, { format = it })
+        Spacer(Modifier.height(8.dp))
+        DateField("Published date", date, { date = it })
+        Field("Link to the post", url, { url = it }, keyboard = KeyboardType.Uri, placeholder = "https://")
+        Field("Program / campaign", campaign, { campaign = it }, placeholder = "Optional")
+        Field("Notes", notes, { notes = it }, singleLine = false, minLines = 3)
+        if (tried && !valid) Text("Add a title, platform and format.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        SubmitButton("Save record", submit.busy, submit.progress) {
+            tried = true
+            if (valid) onSubmit(
+                mapOf(
+                    "Title" to title.trim(), "Platform" to platform, "Format" to format, "Published Date" to date,
+                    "URL" to url.trim(), "Program / Campaign" to campaign.trim(), "Notes" to notes.trim(),
+                ),
+            )
+        }
+    }
+}
+
+@Composable
+fun PerformanceFormScreen(
+    contentId: String,
+    content: TabData,
+    submit: SubmitState,
+    onBack: () -> Unit,
+    onSubmit: (Map<String, Any?>) -> Unit,
+) {
+    val row = content.rows.firstOrNull { it.id == contentId }
+    var date by rememberSaveable { mutableStateOf(Records.today()) }
+    val fields = listOf("Views", "Reach", "Likes", "Comments", "Shares", "Saves")
+    val values = fields.associateWith { rememberSaveable(it) { mutableStateOf("") } }
+    var watch by rememberSaveable { mutableStateOf("") }
+    var notes by rememberSaveable { mutableStateOf("") }
+
+    FormPage("Update metrics", onBack) {
+        Text(row?.get("Title") ?: contentId, style = MaterialTheme.typography.titleLarge)
+        Hint("Copy the numbers from the platform's insights. Each update is kept as history, so you can log the same post again next week.")
+        Spacer(Modifier.height(8.dp))
+        DateField("Numbers as of", date, { date = it })
+        fields.chunked(2).forEach { pair ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                pair.forEach { k ->
+                    val state = values.getValue(k)
+                    Field(k, state.value, { v -> state.value = v.filter { c -> c.isDigit() } }, Modifier.weight(1f), keyboard = KeyboardType.Number)
+                }
+            }
+        }
+        Field("Watch time / avg. view duration", watch, { watch = it }, placeholder = "e.g. 1,240 h or 0:38 avg")
+        Field("Notes", notes, { notes = it }, singleLine = false, minLines = 2)
+        SubmitButton("Save metrics", submit.busy, submit.progress, enabled = values.values.any { it.value.isNotBlank() }) {
+            val m = mutableMapOf<String, Any?>(
+                "Content ID" to contentId, "Content Title" to (row?.get("Title") ?: ""),
+                "Metric Date" to date, "Watch Time" to watch.trim(), "Notes" to notes.trim(),
+            )
+            fields.forEach { k -> m[k] = values.getValue(k).value.toLongOrNull() }
+            onSubmit(m)
+        }
+    }
+}

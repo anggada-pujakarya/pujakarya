@@ -1,0 +1,174 @@
+package com.pujakarya.tracker.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.ChevronLeft
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material.icons.outlined.Star
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.pujakarya.tracker.data.Quota
+import com.pujakarya.tracker.data.Records
+import com.pujakarya.tracker.data.User
+import com.pujakarya.tracker.ui.SubmitState
+import com.pujakarya.tracker.ui.TeamState
+import com.pujakarya.tracker.ui.components.ErrorBanner
+import com.pujakarya.tracker.ui.components.Field
+import com.pujakarya.tracker.ui.components.GradientTitle
+import com.pujakarya.tracker.ui.components.SectionLabel
+import com.pujakarya.tracker.ui.components.SubmitButton
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/** Shown right after signing in with an admin-set starting password, and from Settings. */
+@Composable
+fun ChangePasswordScreen(
+    user: User,
+    forced: Boolean,
+    submit: SubmitState,
+    onBack: (() -> Unit)?,
+    onSignOut: () -> Unit,
+    onSubmit: (old: String, new: String) -> Unit,
+) {
+    var old by rememberSaveable { mutableStateOf("") }
+    var new by rememberSaveable { mutableStateOf("") }
+    var again by rememberSaveable { mutableStateOf("") }
+    var tried by rememberSaveable { mutableStateOf(false) }
+    val problem = when {
+        user.hasPassword && old.isBlank() -> "Enter your current password."
+        new.length < 8 -> "Use at least 8 characters."
+        new == old -> "Choose a password different from the starting one."
+        new != again -> "The new passwords don't match."
+        else -> null
+    }
+    val body: @Composable () -> Unit = {
+        if (forced) {
+            GradientTitle("Choose your password")
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Welcome, ${user.name}. Your admin gave you a starting password. Please replace it with one only you know.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Spacer(Modifier.height(12.dp))
+        }
+        if (user.hasPassword) Field(if (forced) "Starting password" else "Current password", old, { old = it }, keyboard = KeyboardType.Password, password = true)
+        Field("New password", new, { new = it }, keyboard = KeyboardType.Password, password = true, supporting = "At least 8 characters")
+        Field("Repeat new password", again, { again = it }, keyboard = KeyboardType.Password, password = true)
+        if (tried && problem != null) Text(problem, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        SubmitButton("Save password", submit.busy, submit.progress) {
+            tried = true
+            if (problem == null) onSubmit(old, new)
+        }
+        if (forced) TextButton(onClick = onSignOut) { Text("Sign out") }
+    }
+    if (onBack != null) {
+        FormPage(if (user.hasPassword) "Change password" else "Set a password", onBack) { body() }
+    } else {
+        Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) { body() }
+    }
+}
+
+/** Today's idea progress for the signed-in person. */
+@Composable
+fun QuotaCard(quota: Quota?, modifier: Modifier = Modifier, onAdd: (() -> Unit)? = null) {
+    if (quota == null || quota.exempt) return
+    Card(
+        modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = if (quota.done) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest,
+        ),
+        shape = MaterialTheme.shapes.medium,
+    ) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Today's ideas", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                Text("${quota.ideas} of ${quota.required}", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
+                LinearProgressIndicator(
+                    progress = { (quota.ideas.toFloat() / quota.required.coerceAtLeast(1)).coerceAtMost(1f) },
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                )
+                Text(
+                    if (quota.done) "Daily quota done. Extra ideas are always welcome."
+                    else "${quota.required - quota.ideas} more to go today.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (!quota.done && onAdd != null) {
+                Spacer(Modifier.width(12.dp))
+                TextButton(onClick = onAdd) { Text("Add idea") }
+            }
+        }
+    }
+}
+
+/** Admin view: who has reached the daily idea quota. */
+@Composable
+fun TeamScreen(team: TeamState, onBack: () -> Unit, onLoad: (String) -> Unit) {
+    val context = LocalContext.current
+    var day by rememberSaveable { mutableStateOf(Records.today()) }
+    val date = Records.parseDate(day) ?: LocalDate.now()
+    LaunchedEffect(day) { onLoad(day) }
+    FormPage("Team ideas", onBack) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { day = date.minusDays(1).format(Records.dateFmt) }) { Icon(Icons.Outlined.ChevronLeft, "Previous day") }
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(if (date == LocalDate.now()) "Today" else date.format(DateTimeFormatter.ofPattern("EEEE", Locale.getDefault())), style = MaterialTheme.typography.titleLarge)
+                Text(date.format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.getDefault())), style = MaterialTheme.typography.bodySmall)
+            }
+            IconButton(onClick = { day = date.plusDays(1).format(Records.dateFmt) }, enabled = date < LocalDate.now()) { Icon(Icons.Outlined.ChevronRight, "Next day") }
+        }
+        if (team.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        team.error?.let { ErrorBanner(it) { onLoad(day) } }
+        team.data?.let { data ->
+            val counted = data.people.filter { !it.exempt }
+            SectionLabel("${counted.count { it.done }} of ${counted.size} reached the quota")
+            data.people.forEach { p ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        when { p.exempt -> Icons.Outlined.Star; p.done -> Icons.Outlined.CheckCircle; else -> Icons.Outlined.RadioButtonUnchecked },
+                        null,
+                        tint = if (p.done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(p.name, style = MaterialTheme.typography.titleSmall)
+                        Text(p.role + (if (p.exempt) " · exempt" else ""), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text(if (p.exempt) "${p.ideas}" else "${p.ideas} / ${p.required}", style = MaterialTheme.typography.titleMedium)
+                }
+            }
+            if (data.sheetUrl.isNotBlank()) TextButton(onClick = { openUrl(context, data.sheetUrl) }) { Text("Open the Google Sheet") }
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
