@@ -1,5 +1,16 @@
 package com.pujakarya.tracker.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.outlined.DocumentScanner
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.rememberCoroutineScope
+import com.pujakarya.tracker.metrics.MetricParser
+import com.pujakarya.tracker.metrics.ScreenshotReader
+import kotlinx.coroutines.launch
 import com.pujakarya.tracker.ui.t
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -108,6 +119,7 @@ fun ContentListScreen(
                     body = row["Program / Campaign"].ifBlank { null },
                     icon = Icons.Outlined.PlayCircle,
                     badge = if (p == null) "No metrics" else null,
+                    links = listOf(row["URL"]),
                     footer = p?.let { { MetricsLine(it) } },
                     onClick = { onOpen(row.id) },
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp),
@@ -241,9 +253,9 @@ fun ContentFormScreen(
         SectionLabel("Format")
         ChoiceChips(Choices.contentFormats, format, { format = it })
         Spacer(Modifier.height(8.dp))
-        DateField("Published date", date, { date = it })
-        Field("Link to the post", url, { url = it }, keyboard = KeyboardType.Uri, placeholder = "https://")
-        Field("Program / campaign", campaign, { campaign = it }, placeholder = "Optional")
+        DateField("Publish Date", date, { date = it })
+        Field("Link to a Post", url, { url = it }, keyboard = KeyboardType.Uri, placeholder = "https://")
+        Field("Program/Campaign", campaign, { campaign = it }, placeholder = "Optional")
         Field("Notes", notes, { notes = it }, singleLine = false, minLines = 3)
         if (tried && !valid) Text(t("Add a title, platform and format."), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         SubmitButton("Save record", submit.busy, submit.progress) {
@@ -300,12 +312,45 @@ fun PerformanceFormScreen(
     val values = fields.associateWith { rememberSaveable(it) { mutableStateOf("") } }
     var watch by rememberSaveable { mutableStateOf("") }
     var notes by rememberSaveable { mutableStateOf("") }
+    var reading by remember { mutableStateOf(false) }
+    var readResult by rememberSaveable { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val screenshotPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(5)) { uris ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        reading = true
+        scope.launch {
+            readResult = try {
+                val found = ScreenshotReader.read(context, uris)
+                found.forEach { (k, v) ->
+                    if (k == MetricParser.WATCH_TIME) watch = v else values[k]?.value = v
+                }
+                if (found.isEmpty()) t("No numbers found. Try a screenshot of the insights page, or type them in.")
+                else t("Filled {0} of 7 boxes from the screenshot. Check them before saving.", found.size)
+            } catch (e: Exception) {
+                t("Couldn't read that image: {0}", e.message ?: e.javaClass.simpleName)
+            }
+            reading = false
+        }
+    }
 
     FormPage("Update metrics", onBack) {
         Text(row?.get("Title") ?: contentId, style = MaterialTheme.typography.titleLarge)
         Hint("Copy the numbers from the platform's insights. Each update is kept as history, so you can log the same post again next week.")
         Spacer(Modifier.height(8.dp))
-        DateField("Numbers as of", date, { date = it })
+        OutlinedButton(
+            onClick = { screenshotPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+            enabled = !reading,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            if (reading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            else Icon(Icons.Outlined.DocumentScanner, null)
+            Spacer(Modifier.width(8.dp))
+            Text(t(if (reading) "Reading screenshot…" else "Fill from screenshot"))
+        }
+        readResult?.let { Hint(it) }
+        Spacer(Modifier.height(4.dp))
+        DateField("Numbers As Of", date, { date = it })
         fields.chunked(2).forEach { pair ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 pair.forEach { k ->
@@ -314,7 +359,7 @@ fun PerformanceFormScreen(
                 }
             }
         }
-        Field("Watch time / avg. view duration", watch, { watch = it }, placeholder = "e.g. 1,240 h or 0:38 avg")
+        Field("Watch Time/Avg. View Duration", watch, { watch = it }, placeholder = "e.g. 1,240 h or 0:38 avg")
         Field("Notes", notes, { notes = it }, singleLine = false, minLines = 2)
         SubmitButton("Save metrics", submit.busy, submit.progress, enabled = values.values.any { it.value.isNotBlank() }) {
             val m = mutableMapOf<String, Any?>(

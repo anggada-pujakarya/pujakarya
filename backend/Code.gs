@@ -43,7 +43,7 @@ var DEFAULT_TOPICS = [
   ['DIY & Crafts', 'DIY & Kerajinan'], ['Movies & TV', 'Film & TV'], ['Others', 'Lainnya']
 ];
 var USERS = 'Users';
-var USER_HEADERS = ['Employee ID', 'Name', 'Email', 'Role', 'Active', 'Password Hash', 'Salt', 'Must Change Password', 'Created At', 'Last Login'];
+var USER_HEADERS = ['Employee ID', 'Name', 'Email', 'Role', 'Active', 'Password Hash', 'Salt', 'Must Change Password', 'Created At', 'Last Login', 'Photo'];
 var SESSIONS = '_Sessions';
 var SESSION_HEADERS = ['Token Hash', 'User Key', 'Created At', 'Expires At'];
 var SESSION_DAYS = 30;
@@ -90,6 +90,10 @@ function handle_(req) {
     case 'myApprovals': return myApprovals_(user, req);
     case 'setIdeaStatus': return setIdeaStatus_(user, req);
     case 'topics': return topics_();
+    case 'setPhoto': return setPhoto_(user, req);
+    case 'photo': return photo_(req);
+    case 'people': return people_();
+    case 'inspiration': return inspiration_(req);
   }
   throw fail_('Unknown action: ' + req.action, 'bad_request');
 }
@@ -230,6 +234,7 @@ function publicUser_(u) {
     quotaExempt: role === 'Super Admin',
     hasPassword: !!u['Password Hash'],
     mustChangePassword: !!u['Password Hash'] && /^(true|yes|y|1)$/i.test(String(u['Must Change Password'] || '')),
+    photo: String(u['Photo'] || ''),
     dailyIdeaQuota: Number(prop_('DAILY_IDEA_QUOTA', '5')) || 5,
     weeklyIdeaQuota: weeklyQuota_()
   };
@@ -502,12 +507,228 @@ function teamQuota_(u, req) {
       var c = counts[p.key.toLowerCase()] || 0;
       var w = wcounts[p.key.toLowerCase()] || 0;
       return {
-        key: p.key, name: p.name, role: p.role, ideas: c, required: p.quotaExempt ? 0 : p.dailyIdeaQuota, exempt: p.quotaExempt,
+        key: p.key, name: p.name, role: p.role, photo: p.photo, ideas: c, required: p.quotaExempt ? 0 : p.dailyIdeaQuota, exempt: p.quotaExempt,
         done: p.quotaExempt || c >= p.dailyIdeaQuota, weekIdeas: w, weekRequired: p.quotaExempt ? 0 : weekly, weekDone: p.quotaExempt || w >= weekly
       };
     });
   people.sort(function (a, b) { return (a.done - b.done) || (a.ideas - b.ideas) || a.name.localeCompare(b.name); });
   return { date: date, people: people, sheetUrl: ss_().getUrl(), weekStart: win.start, weekDeadline: win.deadline };
+}
+
+// --------------------------------------------------------------------------- Profile photos
+
+var MAX_PHOTO_BYTES = 300 * 1024;
+
+/** Drive folder for profile photos: PHOTOS_FOLDER_ID, or one made on first use and remembered. */
+function photoFolder_() {
+  var id = prop_('PHOTOS_FOLDER_ID');
+  if (id) { try { return DriveApp.getFolderById(id); } catch (e) { /* deleted: make a new one */ } }
+  var f = DriveApp.createFolder('PUJAKARYA Profile Photos');
+  props_().setProperty('PHOTOS_FOLDER_ID', f.getId());
+  return f;
+}
+
+/** Sets (data = base64 JPEG, made small by the app) or removes (no data) the signed-in person's photo. */
+function setPhoto_(u, req) {
+  sheet_(USERS, USER_HEADERS);
+  var t = readTable_(USERS);
+  var col = t.header.indexOf('Photo');
+  if (col < 0 || !u._row) throw fail_('Could not save the photo.', 'error');
+  var id = '';
+  if (req.data) {
+    var bytes = Utilities.base64Decode(String(req.data));
+    if (bytes.length > MAX_PHOTO_BYTES) throw fail_('The photo is too large.', 'too_large');
+    if (!((bytes[0] & 0xff) === 0xff && (bytes[1] & 0xff) === 0xd8)) throw fail_('The photo must be a JPEG image.', 'bad_request');
+    var name = userKey_(u).split('@')[0] + ' ' + now_().replace(/[: ]/g, '-') + '.jpg';
+    id = photoFolder_().createFile(Utilities.newBlob(bytes, 'image/jpeg', name)).getId();
+  }
+  var old = String(t.rows[u._row - 2][col] || '');
+  t.sheet.getRange(u._row, col + 1).setValue(id);
+  if (old && old !== id) { try { DriveApp.getFileById(old).setTrashed(true); } catch (e) { /* already gone */ } }
+  return { photo: id };
+}
+
+/** Returns a profile photo as base64. Only files listed in the Users tab can be read this way. */
+function photo_(req) {
+  var id = String(req.id || '').trim();
+  var t = readTable_(USERS);
+  var col = t.header.indexOf('Photo');
+  var known = col >= 0 && id && t.rows.some(function (r) { return String(r[col]).trim() === id; });
+  if (!known) throw fail_('Photo not found.', 'not_found');
+  return { id: id, data: Utilities.base64Encode(DriveApp.getFileById(id).getBlob().getBytes()) };
+}
+
+/** Everyone's display name and photo, keyed like the Submitted By column (no emails beyond that key). */
+function people_() {
+  var t = readTable_(USERS);
+  return {
+    people: t.rows.map(function (r) { return rowObject_(t.header, r); })
+      .filter(function (x) { return userKey_(x) && isActive_(x); })
+      .map(function (x) { return { key: userKey_(x), name: x['Name'] || userKey_(x), photo: String(x['Photo'] || '') }; })
+  };
+}
+
+// --------------------------------------------------------------------------- Inspiration feed
+
+/*
+ * What's trending in Indonesia and the world, from free public sources, so nobody starts from a blank page:
+ *   - Google Trends "Trending now" RSS (Indonesia and the United States): no key needed
+ *   - Google News RSS (Indonesia top stories, entertainment, tech; world top stories): no key needed
+ *   - YouTube most popular videos in Indonesia: only when the YOUTUBE_API_KEY script property is set (free key)
+ *   - Wikipedia most-read pages (Indonesian and English): no key needed
+ * Fetched at most every 3 hours (by a trigger, or on the first request after that) into the hidden _Inspiration tab.
+ */
+var INSPIRATION = '_Inspiration';
+var INSPIRATION_HEADERS = ['Fetched At', 'Source', 'Region', 'Title', 'Detail', 'Link', 'Signal', 'Published'];
+var INSPIRATION_MAX_AGE_MIN = 180;
+
+function xmlText_(s) {
+  s = String(s || '').replace(/^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$/, '$1');
+  return s.replace(/<[^>]+>/g, ' ')
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
+    .replace(/&#(\d+);/g, function (m, n) { return String.fromCharCode(Number(n)); })
+    .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+}
+
+function xmlTag_(xml, tag) {
+  var m = new RegExp('<' + tag + '(?:\\s[^>]*)?>([\\s\\S]*?)</' + tag + '>').exec(xml);
+  return m ? m[1] : '';
+}
+
+function rssItems_(xml) {
+  var out = [], re = /<item>([\s\S]*?)<\/item>/g, m;
+  while ((m = re.exec(xml))) out.push(m[1]);
+  return out;
+}
+
+function fetchText_(url) {
+  var res = UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: true, headers: { 'User-Agent': 'Mozilla/5.0 (PUJAKARYA inspiration feed)' } });
+  if (res.getResponseCode() >= 300) throw new Error(url + ' answered ' + res.getResponseCode());
+  return res.getContentText();
+}
+
+function googleTrends_(geo, region) {
+  return rssItems_(fetchText_('https://trends.google.com/trending/rss?geo=' + geo)).slice(0, 12).map(function (it) {
+    var news = xmlTag_(it, 'ht:news_item');
+    return {
+      source: 'Google Trends', region: region, title: xmlText_(xmlTag_(it, 'title')),
+      detail: xmlText_(xmlTag_(news, 'ht:news_item_title')),
+      link: xmlText_(xmlTag_(news, 'ht:news_item_url')) || ('https://trends.google.com/trending?geo=' + geo),
+      signal: xmlText_(xmlTag_(it, 'ht:approx_traffic')) ? xmlText_(xmlTag_(it, 'ht:approx_traffic')) + ' searches' : '',
+      published: xmlText_(xmlTag_(it, 'pubDate'))
+    };
+  });
+}
+
+function googleNews_(path, params, region, label) {
+  return rssItems_(fetchText_('https://news.google.com/rss' + path + '?' + params)).slice(0, 8).map(function (it) {
+    var title = xmlText_(xmlTag_(it, 'title'));
+    var site = xmlText_(xmlTag_(it, 'source'));
+    if (site && title.slice(-site.length - 3) === ' - ' + site) title = title.slice(0, -site.length - 3);
+    return { source: 'Google News', region: region, title: title, detail: [label, site].filter(String).join(' · '),
+      link: xmlText_(xmlTag_(it, 'link')), signal: '', published: xmlText_(xmlTag_(it, 'pubDate')) };
+  });
+}
+
+function youtubePopular_(regionCode, region) {
+  var key = prop_('YOUTUBE_API_KEY');
+  if (!key) return [];
+  var o = JSON.parse(fetchText_('https://www.googleapis.com/youtube/v3/videos?part=snippet,statistics&chart=mostPopular&maxResults=12&regionCode=' +
+    regionCode + '&key=' + encodeURIComponent(key)));
+  return (o.items || []).map(function (v) {
+    var views = Number((v.statistics || {}).viewCount || 0);
+    return { source: 'YouTube', region: region, title: v.snippet.title, detail: v.snippet.channelTitle,
+      link: 'https://www.youtube.com/watch?v=' + v.id, signal: views ? compactNumber_(views) + ' views' : '', published: v.snippet.publishedAt };
+  });
+}
+
+function wikipediaMostRead_(lang, region) {
+  var d = new Date(Date.now() - 86400000);
+  var path = Utilities.formatDate(d, 'UTC', 'yyyy/MM/dd');
+  var o = JSON.parse(fetchText_('https://' + lang + '.wikipedia.org/api/rest_v1/feed/featured/' + path));
+  var arts = ((o.mostread || {}).articles || []).filter(function (a) { return a.namespace === undefined || a.namespace.id === 0; });
+  return arts.slice(0, 10).map(function (a) {
+    return { source: 'Wikipedia', region: region, title: (a.titles && a.titles.normalized) || a.title, detail: a.description || '',
+      link: (a.content_urls && a.content_urls.mobile && a.content_urls.mobile.page) || ('https://' + lang + '.wikipedia.org/wiki/' + encodeURIComponent(a.title)),
+      signal: a.views ? compactNumber_(a.views) + ' reads' : '', published: path.replace(/\//g, '-') };
+  });
+}
+
+function compactNumber_(n) {
+  if (n >= 1e9) return (Math.round(n / 1e8) / 10) + 'B';
+  if (n >= 1e6) return (Math.round(n / 1e5) / 10) + 'M';
+  if (n >= 1e3) return (Math.round(n / 1e2) / 10) + 'K';
+  return String(n);
+}
+
+/** Fetches every source; a source that fails is skipped so the others still show. */
+function refreshInspiration() {
+  var jobs = [
+    function () { return googleTrends_('ID', 'Indonesia'); },
+    function () { return googleTrends_('US', 'World'); },
+    function () { return googleNews_('', 'hl=id&gl=ID&ceid=ID:id', 'Indonesia', 'Top stories'); },
+    function () { return googleNews_('/headlines/section/topic/ENTERTAINMENT', 'hl=id&gl=ID&ceid=ID:id', 'Indonesia', 'Entertainment'); },
+    function () { return googleNews_('/headlines/section/topic/TECHNOLOGY', 'hl=id&gl=ID&ceid=ID:id', 'Indonesia', 'Tech'); },
+    function () { return googleNews_('', 'hl=en-US&gl=US&ceid=US:en', 'World', 'Top stories'); },
+    function () { return youtubePopular_('ID', 'Indonesia'); },
+    function () { return wikipediaMostRead_('id', 'Indonesia'); },
+    function () { return wikipediaMostRead_('en', 'World'); }
+  ];
+  var items = [], errors = [];
+  jobs.forEach(function (job) {
+    try { items = items.concat(job().filter(function (x) { return x.title; })); } catch (e) { errors.push(String(e.message || e)); }
+  });
+  var sh = sheet_(INSPIRATION, INSPIRATION_HEADERS, true);
+  var at = now_();
+  if (items.length) {
+    if (sh.getLastRow() > 1) sh.deleteRows(2, sh.getLastRow() - 1);
+    sh.getRange(2, 1, items.length, INSPIRATION_HEADERS.length).setValues(items.map(function (x) {
+      return [at, x.source, x.region, x.title, x.detail, x.link, x.signal, x.published].map(function (v) {
+        v = String(v || ''); return /^[=+\-@]/.test(v) ? "'" + v : v;
+      });
+    }));
+  }
+  props_().setProperty('INSPIRATION_FETCHED_AT', at);
+  if (errors.length) console.warn('Inspiration sources failed: ' + errors.join(' | '));
+  return { count: items.length, errors: errors };
+}
+
+function minutesSince_(stamp) {
+  if (!stamp) return Infinity;
+  return (new Date(now_().replace(' ', 'T') + ':00Z').getTime() - new Date(String(stamp).replace(' ', 'T') + ':00Z').getTime()) / 60000;
+}
+
+function inspiration_(req) {
+  var fetched = prop_('INSPIRATION_FETCHED_AT');
+  if (minutesSince_(fetched) >= INSPIRATION_MAX_AGE_MIN || req.force === true) {
+    var lock = LockService.getScriptLock();
+    if (lock.tryLock(1000)) {
+      try { if (minutesSince_(prop_('INSPIRATION_FETCHED_AT')) >= INSPIRATION_MAX_AGE_MIN || req.force === true) refreshInspiration(); }
+      finally { lock.releaseLock(); }
+    }
+  }
+  sheet_(INSPIRATION, INSPIRATION_HEADERS, true);
+  var t = readTable_(INSPIRATION);
+  return {
+    fetchedAt: prop_('INSPIRATION_FETCHED_AT'),
+    items: t.rows.map(function (r) { return rowObject_(t.header, r); }).map(function (x) {
+      return { source: x['Source'], region: x['Region'], title: x['Title'], detail: x['Detail'], link: x['Link'], signal: x['Signal'], published: x['Published'] };
+    })
+  };
+}
+
+function menuRefreshInspiration() {
+  var r = refreshInspiration();
+  SpreadsheetApp.getUi().alert('Inspiration feed: ' + r.count + ' items.' + (r.errors.length ? '\n\nSkipped: ' + r.errors.join('\n') : ''));
+}
+
+function menuEnableInspiration() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === 'refreshInspiration') ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger('refreshInspiration').timeBased().everyHours(3).create();
+  refreshInspiration();
+  SpreadsheetApp.getUi().alert('The inspiration feed now refreshes every 3 hours.');
 }
 
 // --------------------------------------------------------------------------- Topic tags
@@ -630,6 +851,9 @@ function onOpen() {
     .addSeparator()
     .addItem('Back up now', 'menuBackupNow')
     .addItem('Turn on daily backup (02:00)', 'menuEnableBackup')
+    .addSeparator()
+    .addItem('Refresh inspiration feed now', 'menuRefreshInspiration')
+    .addItem('Turn on inspiration feed (every 3 hours)', 'menuEnableInspiration')
     .addToUi();
 }
 

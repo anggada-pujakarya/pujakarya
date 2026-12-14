@@ -20,6 +20,7 @@ class PujakaryaApp : Application() {
         settings = SettingsStore(this)
         auth = GoogleAuth(this)
         backend = Backend(settings, contentResolver)
+        com.pujakarya.tracker.data.Photos.init(backend, cacheDir)
         updates = UpdateManager(this)
         I18n.lang = settings.language
         QuotaReminder.createChannel(this)

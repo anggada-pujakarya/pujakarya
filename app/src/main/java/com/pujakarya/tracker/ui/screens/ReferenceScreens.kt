@@ -93,6 +93,7 @@ fun ReferencesScreen(refs: TabData, onRefresh: () -> Unit, onNew: () -> Unit) {
                         .filter { it.isNotBlank() }.joinToString("\n"),
                     badge = if (files.isNotEmpty()) t(if (files.size > 1) "{0} files" else "{0} file", files.size) else null,
                     icon = when (row["Type"]) { "Image" -> Icons.Outlined.Image; "Video" -> Icons.Outlined.Videocam; else -> Icons.Outlined.Link },
+                    links = listOf(row["Link"]) + files,
                     onClick = if (link.isNotBlank()) ({ openUrl(context, link) }) else null,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp),
                 )
@@ -156,7 +157,7 @@ fun ReferenceFormScreen(
         ChoiceChips(Choices.referenceCategories, category, { category = it }, allowNone = true)
         Spacer(Modifier.height(8.dp))
         Field("Tags", tags, { tags = it }, placeholder = "comma separated, e.g. ramadan, b-roll, hook")
-        Field("Why it's worth saving", notes, { notes = it }, singleLine = false, minLines = 3)
+        Field("What makes it interesting?", notes, { notes = it }, singleLine = false, minLines = 3)
         if (tried && !valid) Text(if (needsMedia) "Choose at least one file or add a link." else "Add the link.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         SubmitButton(if (media.isNotEmpty() && needsMedia) "Upload & save" else "Save reference", submit.busy, submit.progress) {
             tried = true

@@ -1,5 +1,13 @@
 package com.pujakarya.tracker.ui.screens
 
+import androidx.compose.foundation.layout.width
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.PickVisualMediaRequest
+import com.pujakarya.tracker.ui.components.Avatar
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
 import com.pujakarya.tracker.ui.I18n
 import com.pujakarya.tracker.ui.t
 import androidx.compose.foundation.background
@@ -65,7 +73,10 @@ fun HomeScreen(
     onNewTrend: () -> Unit,
     onOpenTrends: () -> Unit,
     onShowUpdate: () -> Unit,
+    photoBusy: Boolean = false,
+    onPhoto: (android.net.Uri) -> Unit = {},
 ) {
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) onPhoto(uri) }
     val today = LocalDate.now()
     val trendsToday = tabs.getValue(RecordTab.TRENDS).rows.filter { Records.parseDate(it["Spotted Date"]) == today }
     val ideasWeek = tabs.getValue(RecordTab.IDEAS).rows.count { Records.parseDate(it["Submitted At"])?.isAfter(today.minusDays(7)) == true }
@@ -86,8 +97,23 @@ fun HomeScreen(
                         Text(t("PUJAKARYA"), style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.85f), modifier = Modifier.weight(1f))
                         IconButton(onClick = onOpenSettings) { Icon(Icons.Outlined.Settings, t("Settings"), tint = Color.White) }
                     }
-                    Text(greeting() + ",", style = MaterialTheme.typography.titleMedium, color = Color.White.copy(alpha = 0.9f))
-                    Text(user.name.substringBefore(' '), style = MaterialTheme.typography.displaySmall, color = Color.White)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Avatar(
+                                user.photo, user.name,
+                                Modifier.border(2.dp, Color.White.copy(alpha = 0.8f), CircleShape).clickable(enabled = !photoBusy) {
+                                    photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                },
+                                size = 64.dp, background = Color.White.copy(alpha = 0.18f), contentColor = Color.White,
+                            )
+                            if (photoBusy) CircularProgressIndicator(Modifier.size(64.dp), color = Color.White, strokeWidth = 2.dp)
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(greeting() + ",", style = MaterialTheme.typography.titleMedium, color = Color.White.copy(alpha = 0.9f))
+                            Text(user.name.substringBefore(' '), style = MaterialTheme.typography.displaySmall, color = Color.White, maxLines = 1)
+                        }
+                    }
                     Spacer(Modifier.height(4.dp))
                     Text(
                         today.format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", I18n.locale)),

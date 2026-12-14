@@ -24,7 +24,8 @@ It takes about 30–45 minutes the first time.
 4. Copy each folder's ID from its URL: `https://drive.google.com/drive/folders/`**`THIS_PART`**.
 
 The files are owned by your account. Employees do **not** need access to the Sheet or the folders.
-If you want employees to open uploaded files from the app, share the folders with them as **Viewer**.
+Cards in the app show buttons that open each link and Drive attachment. For employees to open the Drive files, share the folders
+with them as **Viewer** (or with your Google Workspace domain).
 
 ## 2. Install the backend (Google Apps Script)
 
@@ -48,6 +49,8 @@ If you want employees to open uploaded files from the app, share the folders wit
    | `BACKUP_KEEP` | *(optional)* how many daily backups to keep, default `30` |
    | `ALLOWED_GOOGLE_DOMAINS` | *(optional)* e.g. your company domain: anyone signing in with Google on that domain is added automatically as an Employee |
    | `ANDROID_CLIENT_ID` | *(optional, recommended)* the Android OAuth client ID from step 4 |
+   | `PHOTOS_FOLDER_ID` | *(optional)* Drive folder for profile photos. If empty, a folder *PUJAKARYA Profile Photos* is made on first use |
+   | `YOUTUBE_API_KEY` | *(optional)* a free YouTube Data API key, to add YouTube's most popular videos in Indonesia to the Inspiration feed |
 
    These values stay private in your Google account. **Never** put emails or passwords in this public repo.
 5. Click **Deploy → New deployment** → type **Web app**:
@@ -64,6 +67,13 @@ If you want employees to open uploaded files from the app, share the folders wit
 8. **Backups:** create a Drive folder such as *PUJAKARYA Backups*, put its ID in `BACKUP_FOLDER_ID`, then in the Sheet choose
    **PUJAKARYA → Turn on daily backup (02:00)** (approve the extra permission once). **PUJAKARYA → Back up now** makes a copy
    on demand. The newest 30 copies are kept; older ones go to the Drive trash.
+
+9. **Inspiration feed** (Trends → Inspiration): choose **PUJAKARYA → Turn on inspiration feed (every 3 hours)** and allow
+   once. It collects Google Trends "Trending now" (Indonesia and US), Google News (Indonesia top stories, entertainment and tech;
+   world top stories) and Wikipedia's most-read pages, all free with no key, into a hidden `_Inspiration` tab. Without the trigger
+   it still refreshes on the first request after 3 hours. For YouTube: in the Google Cloud project from step 4, enable
+   **YouTube Data API v3**, create an **API key** (restrict it to that API) and put it in `YOUTUBE_API_KEY`.
+   TikTok and Instagram have no free way to read their trends, so those stay with the team's own finds.
 
 > When you change `Code.gs` later: **Deploy → Manage deployments → ✏️ → Version: New version → Deploy**.
 > The URL stays the same.

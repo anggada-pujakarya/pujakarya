@@ -1,5 +1,12 @@
 package com.pujakarya.tracker.ui.screens
 
+import com.pujakarya.tracker.ui.components.Avatar
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
 import com.pujakarya.tracker.ui.I18n
 import com.pujakarya.tracker.ui.t
 import androidx.compose.foundation.layout.Arrangement
@@ -82,8 +89,8 @@ fun ChangePasswordScreen(
             Spacer(Modifier.height(12.dp))
         }
         if (user.hasPassword) Field(if (forced) "Starting password" else "Current password", old, { old = it }, keyboard = KeyboardType.Password, password = true)
-        Field("New password", new, { new = it }, keyboard = KeyboardType.Password, password = true, supporting = "At least 8 characters")
-        Field("Repeat new password", again, { again = it }, keyboard = KeyboardType.Password, password = true)
+        Field("New Password", new, { new = it }, keyboard = KeyboardType.Password, password = true, supporting = "At least 8 characters")
+        Field("Repeat New Password", again, { again = it }, keyboard = KeyboardType.Password, password = true)
         if (tried && problem != null) Text(problem, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         SubmitButton("Save password", submit.busy, submit.progress) {
             tried = true
@@ -175,11 +182,22 @@ fun TeamScreen(team: TeamState, onBack: () -> Unit, onLoad: (String) -> Unit) {
             if (data.weekDeadline.isNotBlank()) Hint(t("Week until {0} WIB", deadlineLabel(data.weekDeadline)))
             data.people.forEach { p ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        when { p.exempt -> Icons.Outlined.Star; p.done -> Icons.Outlined.CheckCircle; else -> Icons.Outlined.RadioButtonUnchecked },
-                        null,
-                        tint = if (p.done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                    )
+                    Box {
+                        Avatar(p.photo, p.name, size = 44.dp)
+                        // Status on the photo's corner: star = exempt, tick = done today, empty ring = not yet.
+                        Box(
+                            Modifier.align(Alignment.BottomEnd).offset(x = 3.dp, y = 3.dp).size(20.dp).clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surface),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                when { p.exempt -> Icons.Outlined.Star; p.done -> Icons.Outlined.CheckCircle; else -> Icons.Outlined.RadioButtonUnchecked },
+                                null,
+                                tint = if (p.done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(p.name, style = MaterialTheme.typography.titleSmall)

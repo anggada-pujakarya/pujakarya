@@ -8,7 +8,8 @@ references, ideas and daily trends. Everything lands in one Google Sheet and Goo
 **Features**
 
 - **Content records**: log every published piece (platform, format, date, link, campaign) and add
-  performance numbers by hand over time (views, reach, likes, comments, shares, saves, watch time).
+  performance numbers over time (views, reach, likes, comments, shares, saves, watch time), typed in or
+  filled from insights screenshots that the phone reads on its own (Google ML Kit, offline, free).
 - **References**: share links, images and videos. Media upload to the company Drive folders, links go to the Sheet.
   Share straight from Instagram, TikTok, YouTube or the gallery with **Share → Save to PUJAKARYA**.
 - **Ideas**: long form, short form, programs and offline events, tagged with one or more topics
