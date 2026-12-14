@@ -43,7 +43,7 @@ var DEFAULT_TOPICS = [
   ['DIY & Crafts', 'DIY & Kerajinan'], ['Movies & TV', 'Film & TV'], ['Others', 'Lainnya']
 ];
 var USERS = 'Users';
-var USER_HEADERS = ['Employee ID', 'Name', 'Email', 'Role', 'Active', 'Password Hash', 'Salt', 'Must Change Password', 'Created At', 'Last Login'];
+var USER_HEADERS = ['Employee ID', 'Name', 'Email', 'Role', 'Active', 'Password Hash', 'Salt', 'Must Change Password', 'Created At', 'Last Login', 'Photo'];
 var SESSIONS = '_Sessions';
 var SESSION_HEADERS = ['Token Hash', 'User Key', 'Created At', 'Expires At'];
 var SESSION_DAYS = 30;
@@ -90,6 +90,9 @@ function handle_(req) {
     case 'myApprovals': return myApprovals_(user, req);
     case 'setIdeaStatus': return setIdeaStatus_(user, req);
     case 'topics': return topics_();
+    case 'setPhoto': return setPhoto_(user, req);
+    case 'photo': return photo_(req);
+    case 'people': return people_();
   }
   throw fail_('Unknown action: ' + req.action, 'bad_request');
 }
@@ -230,6 +233,7 @@ function publicUser_(u) {
     quotaExempt: role === 'Super Admin',
     hasPassword: !!u['Password Hash'],
     mustChangePassword: !!u['Password Hash'] && /^(true|yes|y|1)$/i.test(String(u['Must Change Password'] || '')),
+    photo: String(u['Photo'] || ''),
     dailyIdeaQuota: Number(prop_('DAILY_IDEA_QUOTA', '5')) || 5,
     weeklyIdeaQuota: weeklyQuota_()
   };
@@ -502,12 +506,65 @@ function teamQuota_(u, req) {
       var c = counts[p.key.toLowerCase()] || 0;
       var w = wcounts[p.key.toLowerCase()] || 0;
       return {
-        key: p.key, name: p.name, role: p.role, ideas: c, required: p.quotaExempt ? 0 : p.dailyIdeaQuota, exempt: p.quotaExempt,
+        key: p.key, name: p.name, role: p.role, photo: p.photo, ideas: c, required: p.quotaExempt ? 0 : p.dailyIdeaQuota, exempt: p.quotaExempt,
         done: p.quotaExempt || c >= p.dailyIdeaQuota, weekIdeas: w, weekRequired: p.quotaExempt ? 0 : weekly, weekDone: p.quotaExempt || w >= weekly
       };
     });
   people.sort(function (a, b) { return (a.done - b.done) || (a.ideas - b.ideas) || a.name.localeCompare(b.name); });
   return { date: date, people: people, sheetUrl: ss_().getUrl(), weekStart: win.start, weekDeadline: win.deadline };
+}
+
+// --------------------------------------------------------------------------- Profile photos
+
+var MAX_PHOTO_BYTES = 300 * 1024;
+
+/** Drive folder for profile photos: PHOTOS_FOLDER_ID, or one made on first use and remembered. */
+function photoFolder_() {
+  var id = prop_('PHOTOS_FOLDER_ID');
+  if (id) { try { return DriveApp.getFolderById(id); } catch (e) { /* deleted: make a new one */ } }
+  var f = DriveApp.createFolder('PUJAKARYA Profile Photos');
+  props_().setProperty('PHOTOS_FOLDER_ID', f.getId());
+  return f;
+}
+
+/** Sets (data = base64 JPEG, made small by the app) or removes (no data) the signed-in person's photo. */
+function setPhoto_(u, req) {
+  sheet_(USERS, USER_HEADERS);
+  var t = readTable_(USERS);
+  var col = t.header.indexOf('Photo');
+  if (col < 0 || !u._row) throw fail_('Could not save the photo.', 'error');
+  var id = '';
+  if (req.data) {
+    var bytes = Utilities.base64Decode(String(req.data));
+    if (bytes.length > MAX_PHOTO_BYTES) throw fail_('The photo is too large.', 'too_large');
+    if (!((bytes[0] & 0xff) === 0xff && (bytes[1] & 0xff) === 0xd8)) throw fail_('The photo must be a JPEG image.', 'bad_request');
+    var name = userKey_(u).split('@')[0] + ' ' + now_().replace(/[: ]/g, '-') + '.jpg';
+    id = photoFolder_().createFile(Utilities.newBlob(bytes, 'image/jpeg', name)).getId();
+  }
+  var old = String(t.rows[u._row - 2][col] || '');
+  t.sheet.getRange(u._row, col + 1).setValue(id);
+  if (old && old !== id) { try { DriveApp.getFileById(old).setTrashed(true); } catch (e) { /* already gone */ } }
+  return { photo: id };
+}
+
+/** Returns a profile photo as base64. Only files listed in the Users tab can be read this way. */
+function photo_(req) {
+  var id = String(req.id || '').trim();
+  var t = readTable_(USERS);
+  var col = t.header.indexOf('Photo');
+  var known = col >= 0 && id && t.rows.some(function (r) { return String(r[col]).trim() === id; });
+  if (!known) throw fail_('Photo not found.', 'not_found');
+  return { id: id, data: Utilities.base64Encode(DriveApp.getFileById(id).getBlob().getBytes()) };
+}
+
+/** Everyone's display name and photo, keyed like the Submitted By column (no emails beyond that key). */
+function people_() {
+  var t = readTable_(USERS);
+  return {
+    people: t.rows.map(function (r) { return rowObject_(t.header, r); })
+      .filter(function (x) { return userKey_(x) && isActive_(x); })
+      .map(function (x) { return { key: userKey_(x), name: x['Name'] || userKey_(x), photo: String(x['Photo'] || '') }; })
+  };
 }
 
 // --------------------------------------------------------------------------- Topic tags

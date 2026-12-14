@@ -33,12 +33,14 @@ data class User(
     val mustChangePassword: Boolean,
     val dailyIdeaQuota: Int,
     val weeklyIdeaQuota: Int,
+    /** Drive file ID of the profile photo, or blank. */
+    val photo: String = "",
 ) {
     fun toJson(): String = JSONObject()
         .put("key", key).put("employeeId", employeeId).put("name", name).put("email", email).put("role", role)
         .put("isAdmin", isAdmin).put("quotaExempt", quotaExempt).put("hasPassword", hasPassword)
         .put("mustChangePassword", mustChangePassword)
-        .put("dailyIdeaQuota", dailyIdeaQuota).put("weeklyIdeaQuota", weeklyIdeaQuota).toString()
+        .put("dailyIdeaQuota", dailyIdeaQuota).put("weeklyIdeaQuota", weeklyIdeaQuota).put("photo", photo).toString()
 
     companion object {
         fun from(o: JSONObject) = User(
@@ -53,6 +55,7 @@ data class User(
             mustChangePassword = o.optBoolean("mustChangePassword"),
             dailyIdeaQuota = o.optInt("dailyIdeaQuota", 5),
             weeklyIdeaQuota = o.optInt("weeklyIdeaQuota", 35),
+            photo = o.optString("photo"),
         )
     }
 }
@@ -84,8 +87,10 @@ data class Quota(
 
 data class TeamMember(
     val key: String, val name: String, val role: String, val ideas: Int, val required: Int, val exempt: Boolean, val done: Boolean,
-    val weekIdeas: Int, val weekRequired: Int, val weekDone: Boolean,
+    val weekIdeas: Int, val weekRequired: Int, val weekDone: Boolean, val photo: String = "",
 )
+/** A teammate as shown next to their records: [key] matches the Sheet's Submitted By column. */
+data class Person(val key: String, val name: String, val photo: String)
 data class TeamQuota(val date: String, val people: List<TeamMember>, val sheetUrl: String, val weekDeadline: String)
 data class Session(val token: String, val user: User, val quota: Quota?)
 data class Approval(val id: String, val title: String, val approvedAt: String, val approvedBy: String)
@@ -175,10 +180,25 @@ class Backend(private val settings: SettingsStore, private val resolver: Content
             val p = arr.getJSONObject(i)
             TeamMember(
                 p.optString("key"), p.optString("name"), p.optString("role"), p.optInt("ideas"), p.optInt("required"), p.optBoolean("exempt"), p.optBoolean("done"),
-                p.optInt("weekIdeas"), p.optInt("weekRequired"), p.optBoolean("weekDone", true),
+                p.optInt("weekIdeas"), p.optInt("weekRequired"), p.optBoolean("weekDone", true), p.optString("photo"),
             )
         }
         return TeamQuota(o.optString("date"), people, o.optString("sheetUrl"), o.optString("weekDeadline"))
+    }
+
+    /** Sets the signed-in person's profile photo (a small JPEG), or removes it when [jpeg] is null. Returns the new photo ID. */
+    suspend fun setPhoto(jpeg: ByteArray?): String =
+        call("setPhoto", JSONObject().apply { if (jpeg != null) put("data", android.util.Base64.encodeToString(jpeg, android.util.Base64.NO_WRAP)) })
+            .optString("photo")
+
+    /** The bytes of a profile photo by its ID. */
+    suspend fun photo(id: String): ByteArray =
+        android.util.Base64.decode(call("photo", JSONObject().put("id", id)).getString("data"), android.util.Base64.DEFAULT)
+
+    /** Everyone's name and photo, to show faces next to their ideas. */
+    suspend fun people(): List<Person> {
+        val arr = call("people").optJSONArray("people") ?: JSONArray()
+        return (0 until arr.length()).map { i -> arr.getJSONObject(i).let { Person(it.optString("key"), it.optString("name"), it.optString("photo")) } }
     }
 
     /** Super Admin only: marks ideas as approved. Returns how many were newly approved. */

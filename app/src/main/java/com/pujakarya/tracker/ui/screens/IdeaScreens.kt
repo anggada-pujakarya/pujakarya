@@ -1,5 +1,7 @@
 package com.pujakarya.tracker.ui.screens
 
+import com.pujakarya.tracker.data.Person
+import com.pujakarya.tracker.ui.components.Avatar
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -75,8 +77,8 @@ import com.pujakarya.tracker.ui.components.SubmitButton
 const val IDEA_MAX_BYTES = 50L * 1024 * 1024
 
 fun ideaIcon(category: String): ImageVector = when (category) {
-    "Long form" -> Icons.Outlined.Movie
-    "Short form" -> Icons.Outlined.Smartphone
+    "Long-form" -> Icons.Outlined.Movie
+    "Short-form" -> Icons.Outlined.Smartphone
     "Program" -> Icons.Outlined.ViewTimeline
     "Offline event" -> Icons.Outlined.Celebration
     else -> Icons.Outlined.Lightbulb
@@ -121,6 +123,7 @@ fun IdeasScreen(
     onNew: () -> Unit,
     onOpen: (String) -> Unit,
     onApprove: (List<String>, () -> Unit) -> Unit,
+    people: Map<String, Person> = emptyMap(),
 ) {
     var selected by rememberSaveable { mutableStateOf(setOf<String>()) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -137,7 +140,7 @@ fun IdeasScreen(
     Box(Modifier.fillMaxSize()) {
         AdaptiveList {
             fullItem {
-                ScreenHeader("Ideas", "Long form, short form, programs and offline events.") {
+                ScreenHeader("Ideas", "Long-form, short-form, programs and offline events.") {
                     IconButton(onClick = onRefresh) { Icon(Icons.Outlined.Refresh, t("Refresh")) }
                 }
                 if (ideas.loading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp))
@@ -217,7 +220,12 @@ fun IdeasScreen(
                     ).filter { it.isNotBlank() }.joinToString("\n"),
                     badge = st,
                     icon = ideaIcon(row["Category"]),
+                    leading = {
+                        val who = people[row["Submitted By"].lowercase()]
+                        Avatar(who?.photo.orEmpty(), who?.name ?: row.by)
+                    },
                     badge2 = row["Drive Files"].lines().count { it.isNotBlank() }.takeIf { it > 0 }?.let { t(if (it > 1) "{0} files" else "{0} file", it) },
+                    links = (row["Reference Links"].lines() + row["Drive Files"].lines()).filter { it.isNotBlank() },
                     selected = isSelected,
                     onLongClick = if (selectable) toggle else null,
                     onClick = if (selectable && selected.isNotEmpty()) toggle else ({ if (row.id.isNotBlank()) onOpen(row.id) }),
@@ -330,7 +338,7 @@ fun IdeaDetailScreen(
             SectionLabel("Move to")
             val allowed = if (role == "Super Admin") Choices.ideaStatuses else listOf("In production", "Published")
             ChoiceChips(allowed.filter { it != st }, pending, { pending = it.ifBlank { null } }, allowNone = true)
-            if (pending == "Rejected") Field("Reason (shown to the submitter)", note, { note = it }, singleLine = false, minLines = 2)
+            if (pending == "Rejected") Field("Reason (Shown to the Submitter)", note, { note = it }, singleLine = false, minLines = 2)
             if (pending != null) {
                 SubmitButton(t("Set status: {0}", t(pending!!)), submit.busy, submit.progress) {
                     onSetStatus(pending!!, if (pending == "Rejected") note.trim() else "")
@@ -369,29 +377,29 @@ fun IdeaFormScreen(
         SectionLabel("What kind of idea?")
         ChoiceChips(Choices.ideaCategories, category, { category = it })
         Spacer(Modifier.height(8.dp))
-        Field("Working title", title, { title = it }, isError = tried && title.isBlank())
+        Field("Working Title", title, { title = it }, isError = tried && title.isBlank())
         Field(
-            "The idea", description, { description = it }, singleLine = false, minLines = 4, isError = tried && description.isBlank(),
+            "The Idea", description, { description = it }, singleLine = false, minLines = 4, isError = tried && description.isBlank(),
             placeholder = "Hook, format, why our audience will care",
         )
         SectionLabel("Topics (tick all that fit)")
         MultiChoiceChips(topicOptions, topics) { topics = it }
         if ("Others" in topics) {
-            Field("Other topics", otherTopics, { otherTopics = it }, placeholder = "Type your own, comma separated")
+            Field("Other Topics", otherTopics, { otherTopics = it }, placeholder = "Type your own, comma separated")
         }
         if (category != "Offline event") {
             SectionLabel("Platforms")
             MultiChoiceChips(Choices.platforms, platforms) { platforms = it }
         }
-        Field("Target audience", audience, { audience = it }, placeholder = "Optional")
+        Field("Target Audience", audience, { audience = it }, placeholder = "Optional")
         SectionLabel("References")
-        Field("Reference links", refs, { refs = it }, singleLine = false, minLines = 2, placeholder = "One link per line, optional", keyboard = KeyboardType.Uri)
+        Field("Reference Links", refs, { refs = it }, singleLine = false, minLines = 2, placeholder = "One link per line, optional", keyboard = KeyboardType.Uri)
         MediaPicker(media, { media = it }, kind = "Both", enabled = true, maxBytes = IDEA_MAX_BYTES)
         if (isEventLike) {
             SectionLabel(if (category == "Program") "Program details" else "Event details")
             DateField(if (category == "Program") "Target start date" else "Proposed date", eventDate, { eventDate = it })
-            if (category == "Offline event") Field("Location / venue", location, { location = it })
-            Field("Estimated budget (IDR)", budget, { budget = it.filter { c -> c.isDigit() } }, keyboard = KeyboardType.Number)
+            if (category == "Offline event") Field("Location/Venue", location, { location = it })
+            Field("Estimated Budget (IDR)", budget, { budget = it.filter { c -> c.isDigit() } }, keyboard = KeyboardType.Number)
         }
         if (tried && !valid) Text(t("Pick a kind of idea and add a title and description."), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         SubmitButton(if (media.isEmpty()) "Submit idea" else "Upload & submit idea", submit.busy, submit.progress) {

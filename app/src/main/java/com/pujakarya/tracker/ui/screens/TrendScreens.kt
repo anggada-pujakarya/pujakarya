@@ -151,6 +151,7 @@ fun TrendsScreen(trends: TabData, onRefresh: () -> Unit, onNew: () -> Unit) {
                         .filter { it.isNotBlank() }.joinToString("\n"),
                     badge = tr["Momentum"].ifBlank { null },
                     icon = Icons.AutoMirrored.Outlined.TrendingUp,
+                    links = listOf(tr["Link"]),
                     onClick = tr["Link"].takeIf { it.isNotBlank() }?.let { url -> { openUrl(context, url) } },
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp),
                 )
@@ -194,14 +195,14 @@ fun TrendFormScreen(submit: SubmitState, shared: SharedPayload?, onBack: () -> U
     FormPage("Log a trend", onBack) {
         Hint("Something blowing up on your feed today? A sound, format, meme, topic or challenge.")
         Spacer(Modifier.height(6.dp))
-        DateField("Spotted on", date, { date = it })
-        Field("Trend / topic", topic, { topic = it }, isError = tried && topic.isBlank(), placeholder = "e.g. \"POV: anak kos\" audio")
+        DateField("Spotted On", date, { date = it })
+        Field("Trend/Topic", topic, { topic = it }, isError = tried && topic.isBlank(), placeholder = "e.g. \"POV: anak kos\" audio")
         SectionLabel("Where")
         ChoiceChips(Choices.platforms, platform, { platform = it })
         Spacer(Modifier.height(6.dp))
-        Field("Example link", link, { link = it }, keyboard = KeyboardType.Uri, placeholder = "https://")
-        Field("What's happening", description, { description = it }, singleLine = false, minLines = 3)
-        Field("Why it matters for us", why, { why = it }, singleLine = false, minLines = 2, placeholder = "How could PUJAKARYA ride it?")
+        Field("Example Link", link, { link = it }, keyboard = KeyboardType.Uri, placeholder = "https://")
+        Field("What's Happening", description, { description = it }, singleLine = false, minLines = 3)
+        Field("How could we ride this wave?", why, { why = it }, singleLine = false, minLines = 2, placeholder = "Your wildest take: a hook, a collab, a format twist…")
         SectionLabel("Momentum")
         ChoiceChips(Choices.momentum, momentum, { momentum = it })
         Spacer(Modifier.height(6.dp))

@@ -119,6 +119,7 @@ fun ContentListScreen(
                     body = row["Program / Campaign"].ifBlank { null },
                     icon = Icons.Outlined.PlayCircle,
                     badge = if (p == null) "No metrics" else null,
+                    links = listOf(row["URL"]),
                     footer = p?.let { { MetricsLine(it) } },
                     onClick = { onOpen(row.id) },
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp),
@@ -252,9 +253,9 @@ fun ContentFormScreen(
         SectionLabel("Format")
         ChoiceChips(Choices.contentFormats, format, { format = it })
         Spacer(Modifier.height(8.dp))
-        DateField("Published date", date, { date = it })
-        Field("Link to the post", url, { url = it }, keyboard = KeyboardType.Uri, placeholder = "https://")
-        Field("Program / campaign", campaign, { campaign = it }, placeholder = "Optional")
+        DateField("Publish Date", date, { date = it })
+        Field("Link to a Post", url, { url = it }, keyboard = KeyboardType.Uri, placeholder = "https://")
+        Field("Program/Campaign", campaign, { campaign = it }, placeholder = "Optional")
         Field("Notes", notes, { notes = it }, singleLine = false, minLines = 3)
         if (tried && !valid) Text(t("Add a title, platform and format."), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         SubmitButton("Save record", submit.busy, submit.progress) {
@@ -349,7 +350,7 @@ fun PerformanceFormScreen(
         }
         readResult?.let { Hint(it) }
         Spacer(Modifier.height(4.dp))
-        DateField("Numbers as of", date, { date = it })
+        DateField("Numbers As Of", date, { date = it })
         fields.chunked(2).forEach { pair ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 pair.forEach { k ->
@@ -358,7 +359,7 @@ fun PerformanceFormScreen(
                 }
             }
         }
-        Field("Watch time / avg. view duration", watch, { watch = it }, placeholder = "e.g. 1,240 h or 0:38 avg")
+        Field("Watch Time/Avg. View Duration", watch, { watch = it }, placeholder = "e.g. 1,240 h or 0:38 avg")
         Field("Notes", notes, { notes = it }, singleLine = false, minLines = 2)
         SubmitButton("Save metrics", submit.busy, submit.progress, enabled = values.values.any { it.value.isNotBlank() }) {
             val m = mutableMapOf<String, Any?>(

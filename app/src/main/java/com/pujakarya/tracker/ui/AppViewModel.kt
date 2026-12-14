@@ -17,6 +17,8 @@ import com.pujakarya.tracker.data.SheetRow
 import com.pujakarya.tracker.data.TeamQuota
 import com.pujakarya.tracker.data.UploadPurpose
 import com.pujakarya.tracker.data.User
+import com.pujakarya.tracker.data.Person
+import com.pujakarya.tracker.data.Photos
 import com.pujakarya.tracker.reminders.ApprovalCheck
 import com.pujakarya.tracker.reminders.QuotaReminder
 import com.pujakarya.tracker.update.ReleaseInfo
@@ -118,6 +120,35 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     val user: User? get() = (auth.value as? AuthState.SignedIn)?.user
+
+    /** Teammates by their lower-case key (the Sheet's Submitted By value), for names and photos. */
+    private val _people = MutableStateFlow<Map<String, Person>>(emptyMap())
+    val people: StateFlow<Map<String, Person>> = _people.asStateFlow()
+
+    private val _photoBusy = MutableStateFlow(false)
+    val photoBusy: StateFlow<Boolean> = _photoBusy.asStateFlow()
+
+    fun loadPeople() = viewModelScope.launch {
+        guarded { backend.people() }.onSuccess { list -> _people.value = list.associateBy { it.key.lowercase() } }
+    }
+
+    /** Sets the profile photo from a picked image, or removes it when [uri] is null. */
+    fun setPhoto(uri: Uri?) = viewModelScope.launch {
+        _photoBusy.value = true
+        guarded {
+            val jpeg = uri?.let { Photos.prepare(app.contentResolver, it) }
+            backend.setPhoto(jpeg).also { id -> if (jpeg != null) Photos.remember(id, jpeg) }
+        }.onSuccess { id ->
+            user?.let { u ->
+                val nu = u.copy(photo = id)
+                app.settings.userJson = nu.toJson()
+                _auth.value = AuthState.SignedIn(nu)
+            }
+            loadPeople()
+            toast(if (uri == null) "Photo removed." else "Photo updated.")
+        }.onFailure { e -> toast(e.message ?: "Could not save the photo.") }
+        _photoBusy.value = false
+    }
 
     init {
         applyTopics(_topics.value)
@@ -324,7 +355,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         guarded { backend.list(tab) }
             .onSuccess { rows -> _tabs.update { it + (tab to TabData(rows = rows, loaded = true)) } }
             .onFailure { e -> _tabs.update { it + (tab to it.getValue(tab).copy(loading = false, loaded = true, error = e.message ?: "Could not load")) } }
-        if (tab == RecordTab.IDEAS) refreshMe()
+        if (tab == RecordTab.IDEAS) { refreshMe(); loadPeople() }
     }
 
     /** Uploads any media to Drive, then saves the record with the Drive links in [linkColumn]. */

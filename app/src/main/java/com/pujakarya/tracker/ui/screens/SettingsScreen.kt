@@ -1,5 +1,6 @@
 package com.pujakarya.tracker.ui.screens
 
+import com.pujakarya.tracker.ui.components.ProfilePhotoEditor
 import com.pujakarya.tracker.ui.t
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -71,9 +72,13 @@ fun SettingsScreen(
     onCheckUpdate: () -> Unit,
     onShowUpdate: () -> Unit,
     onSignOut: () -> Unit,
+    photoBusy: Boolean = false,
+    onPhoto: (android.net.Uri?) -> Unit = {},
 ) {
     FormPage("Settings", onBack) {
         SectionLabel("Account")
+        ProfilePhotoEditor(user.photo, user.name, photoBusy, onPhoto)
+        Spacer(Modifier.height(10.dp))
         Text(user.name, style = MaterialTheme.typography.titleMedium)
         Text(
             listOf(user.employeeId, user.email, user.role).filter { it.isNotBlank() }.joinToString(" · "),
@@ -83,7 +88,7 @@ fun SettingsScreen(
         if (user.quotaExempt) Hint("Super Admin: not required to submit daily ideas.")
         else Hint(t("Daily quota: {0} ideas, weekly {1}. Reminders at 19:00 WIB daily and Friday 16:00 WIB.", user.dailyIdeaQuota, user.weeklyIdeaQuota))
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            TextButton(onClick = onChangePassword) { Text(if (user.hasPassword) "Change password" else "Set a password") }
+            TextButton(onClick = onChangePassword) { Text(t(if (user.hasPassword) "Change password" else "Set a password")) }
             if (user.isAdmin) TextButton(onClick = onOpenTeam) { Text(t("Team ideas")) }
             TextButton(onClick = onSignOut) { Text(t("Sign out")) }
         }

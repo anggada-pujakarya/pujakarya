@@ -2,6 +2,9 @@
 
 package com.pujakarya.tracker.ui.components
 
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.material3.AssistChip
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -113,6 +116,8 @@ fun RecordCard(
     badge: String? = null,
     badge2: String? = null,
     icon: ImageVector? = null,
+    leading: @Composable (() -> Unit)? = null,
+    links: List<String> = emptyList(),
     footer: @Composable (() -> Unit)? = null,
     selected: Boolean = false,
     onLongClick: (() -> Unit)? = null,
@@ -131,7 +136,10 @@ fun RecordCard(
         shape = MaterialTheme.shapes.medium,
     ) {
         Row(Modifier.padding(16.dp)) {
-            if (icon != null) {
+            if (leading != null) {
+                leading()
+                Spacer(Modifier.width(14.dp))
+            } else if (icon != null) {
                 Box(
                     Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
                     contentAlignment = Alignment.Center,
@@ -155,8 +163,46 @@ fun RecordCard(
                     Spacer(Modifier.height(6.dp))
                     Text(body, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 }
+                if (links.isNotEmpty()) { Spacer(Modifier.height(6.dp)); LinkChips(links) }
                 footer?.let { Spacer(Modifier.height(8.dp)); it() }
             }
+        }
+    }
+}
+
+/** A short, readable name for a link: the platform, "Drive file", or the site's address. */
+fun linkLabel(url: String): String {
+    val host = runCatching { java.net.URI(url.trim()).host.orEmpty() }.getOrDefault("").lowercase().removePrefix("www.").removePrefix("m.")
+    return when {
+        host.endsWith("instagram.com") -> "Instagram"
+        host.endsWith("tiktok.com") -> "TikTok"
+        host.endsWith("youtube.com") || host == "youtu.be" -> "YouTube"
+        host.endsWith("facebook.com") || host == "fb.watch" -> "Facebook"
+        host == "x.com" || host.endsWith("twitter.com") -> "X"
+        host.endsWith("linkedin.com") -> "LinkedIn"
+        host.endsWith("threads.net") || host.endsWith("threads.com") -> "Threads"
+        host == "drive.google.com" || host == "docs.google.com" -> t("Drive file")
+        host.isNotBlank() -> host
+        else -> t("Open link")
+    }
+}
+
+/** Tappable chips that open each link (posts, references, Drive attachments) in its app or the browser. */
+@Composable
+fun LinkChips(links: List<String>, max: Int = 4) {
+    val uri = LocalUriHandler.current
+    val shown = links.map { it.trim() }.filter { it.startsWith("http://") || it.startsWith("https://") }.distinct()
+    if (shown.isEmpty()) return
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        shown.take(max).forEach { url ->
+            AssistChip(
+                onClick = { runCatching { uri.openUri(url) } },
+                label = { Text(linkLabel(url), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                leadingIcon = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(16.dp)) },
+            )
+        }
+        if (shown.size > max) {
+            Text(t("+{0} more", shown.size - max), style = MaterialTheme.typography.labelSmall, modifier = Modifier.align(Alignment.CenterVertically))
         }
     }
 }

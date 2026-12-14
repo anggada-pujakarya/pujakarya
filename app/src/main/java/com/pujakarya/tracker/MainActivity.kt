@@ -203,6 +203,8 @@ private fun MainShell(vm: AppViewModel, auth: AuthState.SignedIn, update: Update
     val tabs by vm.tabs.collectAsStateWithLifecycle()
     val quota by vm.quota.collectAsStateWithLifecycle()
     val team by vm.team.collectAsStateWithLifecycle()
+    val people by vm.people.collectAsStateWithLifecycle()
+    val photoBusy by vm.photoBusy.collectAsStateWithLifecycle()
     val backendUrl by vm.backendUrl.collectAsStateWithLifecycle()
     val submit by vm.submit.collectAsStateWithLifecycle()
     val shared by vm.shared.collectAsStateWithLifecycle()
@@ -286,6 +288,8 @@ private fun MainShell(vm: AppViewModel, auth: AuthState.SignedIn, update: Update
                     onNewTrend = { nav.navigate("trends/new") },
                     onOpenTrends = { nav.goTop("trends") },
                     onShowUpdate = showUpdate,
+                    photoBusy = photoBusy,
+                    onPhoto = { vm.setPhoto(it) },
                 )
             }
             composable("content") {
@@ -331,6 +335,7 @@ private fun MainShell(vm: AppViewModel, auth: AuthState.SignedIn, update: Update
                     onNew = { nav.navigate("ideas/new") },
                     onOpen = { nav.navigate("ideas/view/$it") },
                     onApprove = { ids, done -> vm.approveIdeas(ids, done) },
+                    people = people,
                 )
             }
             composable("ideas/view/{id}") { entry ->
@@ -393,6 +398,8 @@ private fun MainShell(vm: AppViewModel, auth: AuthState.SignedIn, update: Update
                     onCheckUpdate = { vm.checkForUpdate() },
                     onShowUpdate = showUpdate,
                     onSignOut = { vm.signOut() },
+                    photoBusy = photoBusy,
+                    onPhoto = { vm.setPhoto(it) },
                 )
             }
             composable("password") {

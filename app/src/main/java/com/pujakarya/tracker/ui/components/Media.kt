@@ -88,8 +88,8 @@ fun MediaPicker(
             Icon(Icons.Outlined.AddPhotoAlternate, null)
             Spacer(Modifier.width(8.dp))
             Text(
-                t(when (kind) { "Image" -> "Choose images"; "Video" -> "Choose videos"; else -> "Attach images or videos" }) +
-                    (maxBytes?.let { t(" (max {0} MB each)", it / MB) } ?: ""),
+                t(when (kind) { "Image" -> "Attach Image"; "Video" -> "Attach Video"; else -> "Attach Image or Video" }) +
+                    (maxBytes?.let { t(" (max. {0}MB)", it / MB) } ?: ""),
             )
         }
         rejected?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
