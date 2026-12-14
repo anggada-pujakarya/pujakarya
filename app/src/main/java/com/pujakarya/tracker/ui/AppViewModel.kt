@@ -18,6 +18,7 @@ import com.pujakarya.tracker.data.TeamQuota
 import com.pujakarya.tracker.data.UploadPurpose
 import com.pujakarya.tracker.data.User
 import com.pujakarya.tracker.data.Person
+import com.pujakarya.tracker.data.InspirationFeed
 import com.pujakarya.tracker.data.Photos
 import com.pujakarya.tracker.reminders.ApprovalCheck
 import com.pujakarya.tracker.reminders.QuotaReminder
@@ -61,7 +62,9 @@ data class SubmitState(val busy: Boolean = false, val progress: String? = null)
 data class TeamState(val loading: Boolean = false, val data: TeamQuota? = null, val error: String? = null)
 
 /** Something shared into the app from another app (a link, images or videos). */
-data class SharedPayload(val text: String?, val uris: List<Uri>)
+data class SharedPayload(val text: String?, val uris: List<Uri>, val title: String? = null)
+
+data class InspirationState(val feed: InspirationFeed? = null, val loading: Boolean = false, val error: String? = null)
 
 class AppViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -127,6 +130,17 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _photoBusy = MutableStateFlow(false)
     val photoBusy: StateFlow<Boolean> = _photoBusy.asStateFlow()
+
+    private val _inspiration = MutableStateFlow(InspirationState())
+    val inspiration: StateFlow<InspirationState> = _inspiration.asStateFlow()
+
+    fun loadInspiration(force: Boolean = false) = viewModelScope.launch {
+        if (_inspiration.value.loading) return@launch
+        _inspiration.update { it.copy(loading = true, error = null) }
+        guarded { backend.inspiration(force) }
+            .onSuccess { f -> _inspiration.value = InspirationState(feed = f) }
+            .onFailure { e -> _inspiration.update { it.copy(loading = false, error = e.message ?: "Could not load") } }
+    }
 
     fun loadPeople() = viewModelScope.launch {
         guarded { backend.people() }.onSuccess { list -> _people.value = list.associateBy { it.key.lowercase() } }

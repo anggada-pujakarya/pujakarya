@@ -369,7 +369,20 @@ private fun MainShell(vm: AppViewModel, auth: AuthState.SignedIn, update: Update
                 }
             }
             composable("trends") {
-                TrendsScreen(tabs.getValue(RecordTab.TRENDS), onRefresh = { vm.refresh(RecordTab.TRENDS) }, onNew = { nav.navigate("trends/new") })
+                val inspiration by vm.inspiration.collectAsStateWithLifecycle()
+                TrendsScreen(
+                    tabs.getValue(RecordTab.TRENDS), onRefresh = { vm.refresh(RecordTab.TRENDS) }, onNew = { nav.navigate("trends/new") },
+                    inspiration = inspiration,
+                    onLoadInspiration = { vm.loadInspiration(it) },
+                    onSaveInspiration = { item ->
+                        pendingShare = SharedPayload(
+                            text = listOf(item.link, listOf(item.detail, item.signal).filter { it.isNotBlank() }.joinToString(" · ")).filter { it.isNotBlank() }.joinToString("\n"),
+                            uris = emptyList(),
+                            title = item.title,
+                        )
+                        nav.navigate("trends/new")
+                    },
+                )
             }
             composable("trends/new") {
                 val payload = remember { takePendingShare() }

@@ -137,6 +137,12 @@ object I18n {
             "Salin angka dari insight platform. Setiap pembaruan disimpan sebagai riwayat, jadi Anda bisa mencatat postingan yang sama minggu depan.",
         "Numbers As Of" to "Angka per Tanggal", "Watch Time/Avg. View Duration" to "Waktu Tonton/Rata-rata Durasi Tonton",
         "e.g. 1,240 h or 0:38 avg" to "mis. 1.240 jam atau rata-rata 0:38", "Save metrics" to "Simpan metrik",
+        "Team Finds" to "Temuan Tim", "Inspiration" to "Inspirasi", "Indonesia" to "Indonesia", "World" to "Dunia",
+        "Google Trends" to "Google Trends", "Google News" to "Google News", "YouTube" to "YouTube", "Wikipedia" to "Wikipedia",
+        "Fresh from Google Trends, Google News, YouTube and Wikipedia. Spot something we could ride? Save it as a trend." to
+            "Langsung dari Google Trends, Google News, YouTube, dan Wikipedia. Ada yang bisa kita ramein? Simpan sebagai tren.",
+        "Updated {0} WIB" to "Diperbarui {0} WIB", "Save as trend" to "Simpan sebagai tren", "Our angle: {0}" to "Sudut kita: {0}",
+        "Nothing here yet" to "Belum ada apa-apa", "The feed refreshes every few hours. Pull it again in a bit." to "Feed diperbarui setiap beberapa jam. Coba muat ulang nanti.",
         "Photo removed." to "Foto dihapus.", "Photo updated." to "Foto diperbarui.", "Could not save the photo." to "Foto tidak bisa disimpan.",
         "Profile Photo" to "Foto Profil", "Change Photo" to "Ganti Foto", "Add Photo" to "Tambah Foto", "Remove Photo" to "Hapus Foto",
         "Tap your photo to change it." to "Ketuk foto untuk menggantinya.",

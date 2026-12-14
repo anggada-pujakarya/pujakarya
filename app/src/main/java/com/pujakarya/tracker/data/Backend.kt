@@ -89,6 +89,9 @@ data class TeamMember(
     val key: String, val name: String, val role: String, val ideas: Int, val required: Int, val exempt: Boolean, val done: Boolean,
     val weekIdeas: Int, val weekRequired: Int, val weekDone: Boolean, val photo: String = "",
 )
+/** One item of the inspiration feed (Google Trends, Google News, YouTube or Wikipedia). */
+data class InspirationItem(val source: String, val region: String, val title: String, val detail: String, val link: String, val signal: String, val published: String)
+data class InspirationFeed(val fetchedAt: String, val items: List<InspirationItem>)
 /** A teammate as shown next to their records: [key] matches the Sheet's Submitted By column. */
 data class Person(val key: String, val name: String, val photo: String)
 data class TeamQuota(val date: String, val people: List<TeamMember>, val sheetUrl: String, val weekDeadline: String)
@@ -199,6 +202,18 @@ class Backend(private val settings: SettingsStore, private val resolver: Content
     suspend fun people(): List<Person> {
         val arr = call("people").optJSONArray("people") ?: JSONArray()
         return (0 until arr.length()).map { i -> arr.getJSONObject(i).let { Person(it.optString("key"), it.optString("name"), it.optString("photo")) } }
+    }
+
+    /** What's trending in Indonesia and the world, refreshed by the backend every few hours. */
+    suspend fun inspiration(force: Boolean = false): InspirationFeed {
+        val o = call("inspiration", JSONObject().apply { if (force) put("force", true) })
+        val arr = o.optJSONArray("items") ?: JSONArray()
+        return InspirationFeed(o.optString("fetchedAt"), (0 until arr.length()).map { i ->
+            arr.getJSONObject(i).let {
+                InspirationItem(it.optString("source"), it.optString("region"), it.optString("title"), it.optString("detail"),
+                    it.optString("link"), it.optString("signal"), it.optString("published"))
+            }
+        })
     }
 
     /** Super Admin only: marks ideas as approved. Returns how many were newly approved. */

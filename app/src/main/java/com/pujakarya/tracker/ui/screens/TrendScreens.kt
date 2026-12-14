@@ -1,5 +1,13 @@
 package com.pujakarya.tracker.ui.screens
 
+import com.pujakarya.tracker.data.InspirationItem
+import com.pujakarya.tracker.ui.InspirationState
+import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.material.icons.outlined.Newspaper
+import androidx.compose.material.icons.outlined.SmartDisplay
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.size
 import com.pujakarya.tracker.ui.I18n
 import com.pujakarya.tracker.ui.t
 import androidx.compose.foundation.layout.Arrangement
@@ -79,7 +87,18 @@ fun hotTopics(rows: List<SheetRow>, days: Long = 7): List<HotTopic> {
 }
 
 @Composable
-fun TrendsScreen(trends: TabData, onRefresh: () -> Unit, onNew: () -> Unit) {
+fun TrendsScreen(
+    trends: TabData,
+    onRefresh: () -> Unit,
+    onNew: () -> Unit,
+    inspiration: InspirationState = InspirationState(),
+    onLoadInspiration: (Boolean) -> Unit = {},
+    onSaveInspiration: (InspirationItem) -> Unit = {},
+) {
+    var mode by rememberSaveable { mutableStateOf("Team Finds") }
+    var region by rememberSaveable { mutableStateOf("") }
+    var source by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(mode) { if (mode == "Inspiration" && inspiration.feed == null) onLoadInspiration(false) }
     val context = LocalContext.current
     var day by rememberSaveable { mutableStateOf(Records.today()) }
     val date = Records.parseDate(day) ?: LocalDate.now()
@@ -90,11 +109,17 @@ fun TrendsScreen(trends: TabData, onRefresh: () -> Unit, onNew: () -> Unit) {
         AdaptiveList {
             fullItem {
                 ScreenHeader("Trends", "What the team is spotting, day by day.") {
-                    IconButton(onClick = onRefresh) { Icon(Icons.Outlined.Refresh, t("Refresh")) }
+                    IconButton(onClick = { if (mode == "Inspiration") onLoadInspiration(true) else onRefresh() }) { Icon(Icons.Outlined.Refresh, t("Refresh")) }
                 }
-                if (trends.loading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp))
-                trends.error?.let { ErrorBanner(it, onRefresh) }
+                ChoiceChips(listOf("Team Finds", "Inspiration"), mode, { if (it.isNotBlank()) mode = it }, Modifier.padding(horizontal = 16.dp))
+                if (mode == "Team Finds") {
+                    if (trends.loading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp))
+                    trends.error?.let { ErrorBanner(it, onRefresh) }
+                }
             }
+            if (mode == "Inspiration") {
+                inspirationItems(inspiration, region, { region = it }, source, { source = it }, { onLoadInspiration(true) }, onSaveInspiration, context)
+            } else {
             if (hot.isNotEmpty()) {
                 fullItem {
                     SectionLabel("Hot this week", Modifier.padding(horizontal = 20.dp))
@@ -146,7 +171,7 @@ fun TrendsScreen(trends: TabData, onRefresh: () -> Unit, onNew: () -> Unit) {
                 RecordCard(
                     title = tr["Topic"],
                     meta = listOf(tr["Platform"], tr.by).filter { it.isNotBlank() }.joinToString(" · "),
-                    body = listOf(tr["Description"], tr["Why It Matters"].takeIf { it.isNotBlank() }?.let { "Why: $it" }.orEmpty(),
+                    body = listOf(tr["Description"], tr["Why It Matters"].takeIf { it.isNotBlank() }?.let { t("Our angle: {0}", it) }.orEmpty(),
                         tr["Tags"].takeIf { it.isNotBlank() }?.let { "#" + it.replace(", ", " #") }.orEmpty())
                         .filter { it.isNotBlank() }.joinToString("\n"),
                     badge = tr["Momentum"].ifBlank { null },
@@ -155,6 +180,7 @@ fun TrendsScreen(trends: TabData, onRefresh: () -> Unit, onNew: () -> Unit) {
                     onClick = tr["Link"].takeIf { it.isNotBlank() }?.let { url -> { openUrl(context, url) } },
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp),
                 )
+            }
             }
         }
         ExtendedFloatingActionButton(
@@ -189,6 +215,7 @@ fun TrendFormScreen(submit: SubmitState, shared: SharedPayload?, onBack: () -> U
             }
             val rest = shared.text?.let { t -> firstUrl(t)?.let { t.replace(it, "") } ?: t }?.trim().orEmpty()
             if (rest.isNotBlank() && description.isBlank()) description = rest
+            shared.title?.takeIf { it.isNotBlank() && topic.isBlank() }?.let { topic = it }
         }
     }
 
@@ -233,5 +260,57 @@ fun guessPlatform(url: String): String? {
         "linkedin.com" in u -> "LinkedIn"
         "threads.net" in u || "threads.com" in u -> "Threads"
         else -> null
+    }
+}
+
+private val INSPIRATION_SOURCES = listOf("Google Trends", "Google News", "YouTube", "Wikipedia")
+
+/** The Inspiration tab: what's trending in Indonesia and the world, ready to save as a team trend. */
+private fun LazyGridScope.inspirationItems(
+    state: InspirationState,
+    region: String, onRegion: (String) -> Unit,
+    source: String, onSource: (String) -> Unit,
+    onRetry: () -> Unit,
+    onSave: (InspirationItem) -> Unit,
+    context: android.content.Context,
+) {
+    val all = state.feed?.items.orEmpty()
+    val shown = all.filter { (region.isBlank() || it.region == region) && (source.isBlank() || it.source == source) }
+    fullItem {
+        Column(Modifier.padding(horizontal = 16.dp)) {
+            Hint(t("Fresh from Google Trends, Google News, YouTube and Wikipedia. Spot something we could ride? Save it as a trend."))
+            Spacer(Modifier.height(6.dp))
+            ChoiceChips(listOf("Indonesia", "World"), region, onRegion, allowNone = true)
+            ChoiceChips(INSPIRATION_SOURCES.filter { s -> all.any { it.source == s } }, source, onSource, allowNone = true)
+            state.feed?.fetchedAt?.takeIf { it.isNotBlank() }?.let { Hint(t("Updated {0} WIB", it)) }
+        }
+        if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp))
+        state.error?.let { ErrorBanner(it, onRetry) }
+    }
+    if (!state.loading && state.feed != null && shown.isEmpty()) {
+        fullItem { EmptyState("Nothing here yet", "The feed refreshes every few hours. Pull it again in a bit.", null) {} }
+    }
+    items(shown, key = { "${it.source}|${it.region}|${it.title}|${it.link}" }) { item ->
+        RecordCard(
+            title = item.title,
+            meta = listOf(t(item.source), t(item.region), item.signal).filter { it.isNotBlank() }.joinToString(" · "),
+            body = item.detail.ifBlank { null },
+            icon = when (item.source) {
+                "Google Trends" -> Icons.AutoMirrored.Outlined.TrendingUp
+                "Google News" -> Icons.Outlined.Newspaper
+                "YouTube" -> Icons.Outlined.SmartDisplay
+                else -> Icons.AutoMirrored.Outlined.MenuBook
+            },
+            links = listOf(item.link),
+            onClick = item.link.takeIf { it.isNotBlank() }?.let { url -> { openUrl(context, url) } },
+            footer = {
+                TextButton(onClick = { onSave(item) }) {
+                    Icon(Icons.Outlined.Add, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(t("Save as trend"))
+                }
+            },
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp),
+        )
     }
 }
