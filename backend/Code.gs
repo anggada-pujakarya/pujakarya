@@ -681,7 +681,8 @@ function refreshInspiration() {
   var sh = sheet_(INSPIRATION, INSPIRATION_HEADERS, true);
   var at = now_();
   if (items.length) {
-    if (sh.getLastRow() > 1) sh.deleteRows(2, sh.getLastRow() - 1);
+    // Clear rather than delete: Sheets refuses to delete every row below a frozen header.
+    if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, Math.max(sh.getLastColumn(), INSPIRATION_HEADERS.length)).clearContent();
     sh.getRange(2, 1, items.length, INSPIRATION_HEADERS.length).setValues(items.map(function (x) {
       return [at, x.source, x.region, x.title, x.detail, x.link, x.signal, x.published].map(function (v) {
         v = String(v || ''); return /^[=+\-@]/.test(v) ? "'" + v : v;
@@ -711,7 +712,7 @@ function inspiration_(req) {
   var t = readTable_(INSPIRATION);
   return {
     fetchedAt: prop_('INSPIRATION_FETCHED_AT'),
-    items: t.rows.map(function (r) { return rowObject_(t.header, r); }).map(function (x) {
+    items: t.rows.filter(function (r) { return r.join('') !== ''; }).map(function (r) { return rowObject_(t.header, r); }).map(function (x) {
       return { source: x['Source'], region: x['Region'], title: x['Title'], detail: x['Detail'], link: x['Link'], signal: x['Signal'], published: x['Published'] };
     })
   };
