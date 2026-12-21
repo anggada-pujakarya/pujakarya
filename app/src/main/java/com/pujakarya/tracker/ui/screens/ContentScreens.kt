@@ -83,10 +83,7 @@ import com.pujakarya.tracker.ui.components.SectionLabel
 import com.pujakarya.tracker.ui.components.SubmitButton
 
 /** Latest performance entry per content ID. */
-fun latestPerformance(perf: List<SheetRow>): Map<String, SheetRow> =
-    perf.groupBy { it["Content ID"] }.mapValues { (_, rows) ->
-        rows.maxBy { it["Metric Date"].ifBlank { it["Submitted At"] } + it["Submitted At"] }
-    }
+fun latestPerformance(perf: List<SheetRow>): Map<String, SheetRow> = com.pujakarya.tracker.data.Results.latest(perf)
 
 @Composable
 fun ContentListScreen(

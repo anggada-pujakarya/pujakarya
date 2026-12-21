@@ -8,6 +8,8 @@ import android.net.Uri
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.PaddingValues
@@ -113,4 +115,36 @@ fun compact(n: Long?): String = when {
     n >= 10_000 -> "${n / 1000}K"
     n >= 1_000 -> String.format(java.util.Locale.US, "%.1fK", n / 1000.0)
     else -> n.toString()
+}
+
+/** The privacy rule (UU 27/2022), shown on forms that capture what people post. */
+@Composable
+fun PrivacyHint() {
+    androidx.compose.foundation.layout.Spacer(Modifier.padding(top = 4.dp))
+    Hint("Write what people say, not who said it: no names, handles or phone numbers of members of the public.")
+}
+
+/**
+ * When [link] is a YouTube or TikTok link, asks its platform for the title and thumbnail (free oEmbed, no key)
+ * a moment after typing stops, and hands them to [onResult]. Other links are left alone.
+ */
+@Composable
+fun LinkPreviewEffect(link: String, onPreview: (String, (com.pujakarya.tracker.data.LinkPreview) -> Unit) -> Unit, onResult: (com.pujakarya.tracker.data.LinkPreview) -> Unit) {
+    androidx.compose.runtime.LaunchedEffect(link) {
+        val url = firstUrl(link) ?: return@LaunchedEffect
+        if (com.pujakarya.tracker.data.LinkPreviews.endpoint(url) == null) return@LaunchedEffect
+        kotlinx.coroutines.delay(700)
+        onPreview(url, onResult)
+    }
+}
+
+/** The link's thumbnail, once its platform has sent one. Only shown on the form; the Sheet keeps the link. */
+@Composable
+fun LinkThumbnail(url: String) {
+    if (url.isBlank()) return
+    coil.compose.AsyncImage(
+        model = url, contentDescription = null,
+        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp).height(160.dp).clip(MaterialTheme.shapes.medium),
+    )
 }

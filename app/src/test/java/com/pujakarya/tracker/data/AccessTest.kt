@@ -37,6 +37,13 @@ class AccessTest {
         assertFalse(Access.canEdit(user("Employee"), RecordTab.IDEAS, row(*own, "Status" to "Approved")))
     }
 
+    @Test fun calendarIsForAdmins() {
+        val own = row("Submitted By" to "E1", "Submitted At" to hoursAgo(1))
+        assertFalse(Access.canEdit(user("Employee"), RecordTab.CALENDAR, own))
+        assertTrue(Access.canEdit(user("Admin", "A1"), RecordTab.CALENDAR, own))
+        assertTrue(Access.canEdit(user("Employee"), RecordTab.INSIGHTS, own))
+    }
+
     @Test fun adminsAndClients() {
         val old = row("Submitted By" to "E2", "Submitted At" to "2025-01-01 10:00")
         assertTrue(Access.canEdit(user("Admin", "A1"), RecordTab.IDEAS, old))

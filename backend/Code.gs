@@ -22,25 +22,33 @@
  *   WEEKLY_DEADLINE         optional, default "FRI 19:00" (Jakarta time). A week runs from one deadline to the next,
  *                           so ideas sent after Friday 19:00 count toward the following week.
  *   EDIT_WINDOW_HOURS       optional, default 48: how long employees can edit their own entries (ideas only while still New)
+ *   CLIENT_NEWS_MAX         optional, default 15: how many active clients get their own Google News searches in the Inspiration feed
  *
  * Roles (Users tab, Role column): Super Admin (also everyone in SUPER_ADMINS), Admin, Employee, Client.
  * A Client sees only their own brand (Users → Client column, or their email in the Clients tab's Contact Emails):
- * its published content and results, ideas a Super Admin shared with them, and the calendar. Never anything else.
+ * its published content and results, ideas and insights a Super Admin shared with them, and the calendar. Never anything else.
+ *
+ * The team flow: Spot (Radar: Inspiration feed, Team Finds = Trends tab, Saved = References tab, Calendar), Understand
+ * (Insights tab: what we saw, what it means, the test to run), Propose (Ideas, linked to an insight), Make (Content),
+ * Report (Performance, rolled up per client in the app).
  */
 
 var EDITED = ['Last Edited At', 'Last Edited By'];
 var TABS = {
   Content: ['ID', 'Submitted At', 'Submitted By', 'Submitter Name', 'Title', 'Platform', 'Format', 'Published Date', 'URL', 'Program / Campaign', 'Notes', 'Idea ID', 'Client'].concat(EDITED),
   Performance: ['ID', 'Content ID', 'Content Title', 'Submitted At', 'Submitted By', 'Submitter Name', 'Metric Date', 'Views', 'Reach', 'Likes', 'Comments', 'Shares', 'Saves', 'Watch Time', 'Notes'].concat(EDITED),
-  References: ['ID', 'Submitted At', 'Submitted By', 'Submitter Name', 'Type', 'Title', 'Link', 'Drive Files', 'Category', 'Tags', 'Notes', 'Client'].concat(EDITED),
-  Ideas: ['ID', 'Submitted At', 'Submitted By', 'Submitter Name', 'Category', 'Title', 'Description', 'Topics', 'Platforms', 'Target Audience', 'Reference Links', 'Drive Files', 'Event Date', 'Location', 'Estimated Budget', 'Status', 'Approved By', 'Approved At', 'Status Note', 'Status Updated By', 'Status Updated At', 'Content IDs', 'Client', 'Shared With Client', 'Shared At', 'Shared By'].concat(EDITED),
-  Trends: ['ID', 'Spotted Date', 'Submitted At', 'Submitted By', 'Submitter Name', 'Topic', 'Platform', 'Link', 'Description', 'Why It Matters', 'Momentum', 'Tags', 'Client'].concat(EDITED),
+  References: ['ID', 'Submitted At', 'Submitted By', 'Submitter Name', 'Type', 'Title', 'Link', 'Drive Files', 'Category', 'Tags', 'Notes', 'Client', 'Find Type'].concat(EDITED),
+  Ideas: ['ID', 'Submitted At', 'Submitted By', 'Submitter Name', 'Category', 'Title', 'Description', 'Topics', 'Platforms', 'Target Audience', 'Reference Links', 'Drive Files', 'Event Date', 'Location', 'Estimated Budget', 'Status', 'Approved By', 'Approved At', 'Status Note', 'Status Updated By', 'Status Updated At', 'Content IDs', 'Client', 'Shared With Client', 'Shared At', 'Shared By', 'Insight ID'].concat(EDITED),
+  Trends: ['ID', 'Spotted Date', 'Submitted At', 'Submitted By', 'Submitter Name', 'Topic', 'Platform', 'Link', 'Description', 'Why It Matters', 'Momentum', 'Tags', 'Client', 'Find Type'].concat(EDITED),
+  // Understand: evidence-backed insight cards. Ideas point to the insight behind them (Ideas → Insight ID).
+  Insights: ['ID', 'Submitted At', 'Submitted By', 'Submitter Name', 'Title', 'Client', 'Observed Date', 'Source Links', 'What We Saw',
+    'What It Means', 'Confidence', 'Test To Run', 'How To Judge', 'Tags', 'Shared With Client', 'Shared At', 'Shared By'].concat(EDITED),
   // One row per brand; the Name is what records put in their Client column. Contact Emails = who may sign in as that client.
   Clients: ['Name', 'Category', 'Competitors', 'Priority Channels', 'Regions', 'Contact Emails', 'Active', 'Notes', 'Submitted At', 'Submitted By', 'Submitter Name'].concat(EDITED),
   // Indonesian promo moments (paydays, twin dates, holidays) plus any brand's own dates (Client column).
   Calendar: ['ID', 'Date', 'End Date', 'Moment', 'Indonesian', 'Type', 'Client', 'Notes', 'Active', 'Submitted At', 'Submitted By', 'Submitter Name'].concat(EDITED)
 };
-var PREFIX = { Content: 'CT', Performance: 'PF', References: 'RF', Ideas: 'ID', Trends: 'TR', Clients: 'CL', Calendar: 'CA' };
+var PREFIX = { Content: 'CT', Performance: 'PF', References: 'RF', Ideas: 'ID', Trends: 'TR', Clients: 'CL', Calendar: 'CA', Insights: 'IN' };
 var TOPICS = 'Topics';
 var TOPIC_HEADERS = ['Topic', 'Indonesian', 'Active', 'Order'];
 var DEFAULT_TOPICS = [
@@ -98,7 +106,8 @@ function handle_(req) {
     case 'list': return list_(user, req);
     case 'append': return append_(user, req);
     case 'update': return update_(user, req);
-    case 'shareIdeas': return shareIdeas_(user, req);
+    case 'shareIdeas': return share_(user, { tab: 'Ideas', ids: req.ids, shared: req.shared });
+    case 'share': return share_(user, req);
     case 'startUpload': return startUpload_(user, req);
     case 'teamQuota': return teamQuota_(user, req);
     case 'approveIdeas': return approveIdeas_(user, req);
@@ -302,7 +311,8 @@ var CLIENT_ACTIONS = ['me', 'logout', 'changePassword', 'list', 'topics'];
 var APPEND_ROLES = {
   Content: ['Super Admin', 'Admin', 'Employee'], Performance: ['Super Admin', 'Admin', 'Employee'],
   References: ['Super Admin', 'Admin', 'Employee'], Ideas: ['Super Admin', 'Admin', 'Employee'],
-  Trends: ['Super Admin', 'Admin', 'Employee'], Calendar: ['Super Admin', 'Admin'], Clients: ['Super Admin']
+  Trends: ['Super Admin', 'Admin', 'Employee'], Insights: ['Super Admin', 'Admin', 'Employee'],
+  Calendar: ['Super Admin', 'Admin'], Clients: ['Super Admin']
 };
 
 /** Columns the backend fills in itself: never taken from what the app sends, on adding or editing. */
@@ -503,6 +513,7 @@ var CLIENT_VIEW = {
   Content: ['ID', 'Title', 'Platform', 'Format', 'Published Date', 'URL', 'Program / Campaign', 'Client'],
   Performance: ['ID', 'Content ID', 'Content Title', 'Metric Date', 'Views', 'Reach', 'Likes', 'Comments', 'Shares', 'Saves', 'Watch Time'],
   Ideas: ['ID', 'Category', 'Title', 'Description', 'Topics', 'Platforms', 'Target Audience', 'Event Date', 'Location', 'Status', 'Client', 'Shared At'],
+  Insights: ['ID', 'Title', 'Client', 'Observed Date', 'Source Links', 'What We Saw', 'What It Means', 'Confidence', 'Test To Run', 'How To Judge', 'Shared At'],
   Calendar: ['ID', 'Date', 'End Date', 'Moment', 'Indonesian', 'Type', 'Client'],
   Clients: ['Name', 'Category', 'Priority Channels', 'Regions']
 };
@@ -515,7 +526,7 @@ function clientRows_(tab, name) {
   var all = t.rows.filter(function (r) { return r.join('') !== ''; }).map(function (r) { return rowObject_(t.header, r); });
   var keep;
   if (tab === 'Content') keep = function (o) { return sameText_(o['Client'], name); };
-  else if (tab === 'Ideas') keep = function (o) { return sameText_(o['Client'], name) && truthy_(o['Shared With Client']); };
+  else if (tab === 'Ideas' || tab === 'Insights') keep = function (o) { return sameText_(o['Client'], name) && truthy_(o['Shared With Client']); };
   else if (tab === 'Calendar') keep = function (o) { return !/^(false|no|n|0)$/i.test(String(o['Active'] || '').trim()) && (!String(o['Client'] || '').trim() || sameText_(o['Client'], name)); };
   else if (tab === 'Clients') keep = function (o) { return sameText_(o['Name'], name); };
   else if (tab === 'Performance') {
@@ -623,15 +634,20 @@ function update_(u, req) {
   } finally { lock.releaseLock(); }
 }
 
-/** Super Admins share ideas with the idea's client (shared = true), or take them back (false). */
-function shareIdeas_(u, req) {
-  if (roleOf_(u) !== 'Super Admin') throw fail_('Only Super Admins can share ideas with a client.', 'forbidden');
+/** Tabs whose rows a Super Admin can show to the row's client. */
+var SHAREABLE = { Ideas: 'idea', Insights: 'insight' };
+
+/** Super Admins share ideas or insights with their client (shared = true), or take them back (false). */
+function share_(u, req) {
+  var tab = req.tab || 'Ideas';
+  if (!SHAREABLE[tab]) throw fail_('Only ideas and insights can be shared with a client.', 'bad_request');
+  if (roleOf_(u) !== 'Super Admin') throw fail_('Only Super Admins can share with a client.', 'forbidden');
   var ids = (req.ids || []).map(String);
   var on = req.shared !== false;
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
-    var t = readTable_('Ideas');
+    var t = readTable_(tab);
     var h = t.header, stamp = now_(), who = u['Name'] || userKey_(u), n = 0, missing = 0;
     t.rows.forEach(function (r, i) {
       if (ids.indexOf(String(r[h.indexOf('ID')])) < 0) return;
@@ -642,7 +658,7 @@ function shareIdeas_(u, req) {
       t.sheet.getRange(row, h.indexOf('Shared By') + 1).setValue(on ? who : '');
       n++;
     });
-    if (missing && !n) throw fail_('Pick a client for this idea first.', 'bad_request');
+    if (missing && !n) throw fail_('Pick a client for this ' + SHAREABLE[tab] + ' first.', 'bad_request');
     return { updated: n, skipped: missing };
   } finally { lock.releaseLock(); }
 }
@@ -841,7 +857,7 @@ function people_() {
  * Fetched at most every 3 hours (by a trigger, or on the first request after that) into the hidden _Inspiration tab.
  */
 var INSPIRATION = '_Inspiration';
-var INSPIRATION_HEADERS = ['Fetched At', 'Source', 'Region', 'Title', 'Detail', 'Link', 'Signal', 'Published'];
+var INSPIRATION_HEADERS = ['Fetched At', 'Source', 'Region', 'Title', 'Detail', 'Link', 'Signal', 'Published', 'Client'];
 var INSPIRATION_MAX_AGE_MIN = 180;
 
 function xmlText_(s) {
@@ -882,8 +898,8 @@ function googleTrends_(geo, region) {
   });
 }
 
-function googleNews_(path, params, region, label) {
-  return rssItems_(fetchText_('https://news.google.com/rss' + path + '?' + params)).slice(0, 8).map(function (it) {
+function googleNews_(path, params, region, label, max) {
+  return rssItems_(fetchText_('https://news.google.com/rss' + path + '?' + params)).slice(0, max || 8).map(function (it) {
     var title = xmlText_(xmlTag_(it, 'title'));
     var site = xmlText_(xmlTag_(it, 'source'));
     if (site && title.slice(-site.length - 3) === ' - ' + site) title = title.slice(0, -site.length - 3);
@@ -923,6 +939,38 @@ function compactNumber_(n) {
   return String(n);
 }
 
+/** Splits a Competitors or Category cell ("A, B; C" or one per line) into names. */
+function names_(cell) {
+  return String(cell || '').split(/[,;\n]+/).map(function (x) { return x.trim(); }).filter(String);
+}
+
+/**
+ * Google News (Indonesia) searches for each active client: their category, and their competitors by name.
+ * Free RSS, like the rest of the feed; at most CLIENT_NEWS_MAX clients, two searches each, per refresh.
+ */
+function clientNewsJobs_() {
+  var max = Number(prop_('CLIENT_NEWS_MAX', '15')) || 15;
+  var t = readTable_('Clients');
+  var jobs = [];
+  t.rows.map(function (r) { return rowObject_(t.header, r); })
+    .filter(function (c) { return String(c['Name'] || '').trim() && !/^(false|no|n|0)$/i.test(String(c['Active'] || '').trim()); })
+    .slice(0, max)
+    .forEach(function (c) {
+      var name = String(c['Name']).trim();
+      var search = function (q, label) {
+        return function () {
+          return googleNews_('/search', 'q=' + encodeURIComponent(q) + '&hl=id&gl=ID&ceid=ID:id', 'Indonesia', label, 5)
+            .map(function (x) { x.client = name; return x; });
+        };
+      };
+      var category = names_(c['Category']);
+      if (category.length) jobs.push(search(category.join(' OR '), 'Category: ' + category.join(', ')));
+      var rivals = names_(c['Competitors']).slice(0, 6);
+      if (rivals.length) jobs.push(search(rivals.map(function (x) { return '"' + x.replace(/"/g, '') + '"'; }).join(' OR '), 'Competitors'));
+    });
+  return jobs;
+}
+
 /** Fetches every source; a source that fails is skipped so the others still show. */
 function refreshInspiration() {
   var jobs = [
@@ -935,10 +983,18 @@ function refreshInspiration() {
     function () { return youtubePopular_('ID', 'Indonesia'); },
     function () { return wikipediaMostRead_('id', 'Indonesia'); },
     function () { return wikipediaMostRead_('en', 'World'); }
-  ];
+  ].concat(clientNewsJobs_());
   var items = [], errors = [];
+  var seen = {};
   jobs.forEach(function (job) {
-    try { items = items.concat(job().filter(function (x) { return x.title; })); } catch (e) { errors.push(String(e.message || e)); }
+    try {
+      items = items.concat(job().filter(function (x) {
+        var k = (x.link || x.title) + '|' + (x.client || '');
+        if (!x.title || seen[k]) return false;
+        seen[k] = true;
+        return true;
+      }));
+    } catch (e) { errors.push(String(e.message || e)); }
   });
   var sh = sheet_(INSPIRATION, INSPIRATION_HEADERS, true);
   var at = now_();
@@ -946,7 +1002,7 @@ function refreshInspiration() {
     // Clear rather than delete: Sheets refuses to delete every row below a frozen header.
     if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, Math.max(sh.getLastColumn(), INSPIRATION_HEADERS.length)).clearContent();
     sh.getRange(2, 1, items.length, INSPIRATION_HEADERS.length).setValues(items.map(function (x) {
-      return [at, x.source, x.region, x.title, x.detail, x.link, x.signal, x.published].map(function (v) {
+      return [at, x.source, x.region, x.title, x.detail, x.link, x.signal, x.published, x.client].map(function (v) {
         v = String(v || ''); return /^[=+\-@]/.test(v) ? "'" + v : v;
       });
     }));
@@ -975,7 +1031,8 @@ function inspiration_(req) {
   return {
     fetchedAt: prop_('INSPIRATION_FETCHED_AT'),
     items: t.rows.filter(function (r) { return r.join('') !== ''; }).map(function (r) { return rowObject_(t.header, r); }).map(function (x) {
-      return { source: x['Source'], region: x['Region'], title: x['Title'], detail: x['Detail'], link: x['Link'], signal: x['Signal'], published: x['Published'] };
+      return { source: x['Source'], region: x['Region'], title: x['Title'], detail: x['Detail'], link: x['Link'], signal: x['Signal'],
+        published: x['Published'], client: x['Client'] || '' };
     })
   };
 }

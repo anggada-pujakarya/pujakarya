@@ -97,7 +97,11 @@ data class TeamMember(
     val weekIdeas: Int, val weekRequired: Int, val weekDone: Boolean, val photo: String = "",
 )
 /** One item of the inspiration feed (Google Trends, Google News, YouTube or Wikipedia). */
-data class InspirationItem(val source: String, val region: String, val title: String, val detail: String, val link: String, val signal: String, val published: String)
+data class InspirationItem(
+    val source: String, val region: String, val title: String, val detail: String, val link: String, val signal: String, val published: String,
+    /** The client a news search was made for (their category or competitors), or blank for the general feed. */
+    val client: String = "",
+)
 data class InspirationFeed(val fetchedAt: String, val items: List<InspirationItem>)
 /** A teammate as shown next to their records: [key] matches the Sheet's Submitted By column. */
 data class Person(val key: String, val name: String, val photo: String)
@@ -189,9 +193,22 @@ class Backend(private val settings: SettingsStore, private val resolver: Content
     suspend fun update(tab: RecordTab, id: String, values: Map<String, Any?>): Int =
         call("update", JSONObject().put("tab", tab.title).put("id", id).put("values", valuesJson(values))).optInt("changed")
 
-    /** Super Admin only: shows ideas to their client in the client view, or takes them back. */
-    suspend fun shareIdeas(ids: List<String>, shared: Boolean): Int =
-        call("shareIdeas", JSONObject().put("ids", JSONArray(ids)).put("shared", shared)).optInt("updated")
+    /** Super Admin only: shows ideas or insights to their client in the client view, or takes them back. */
+    suspend fun share(tab: RecordTab, ids: List<String>, shared: Boolean): Int =
+        call("share", JSONObject().put("tab", tab.title).put("ids", JSONArray(ids)).put("shared", shared)).optInt("updated")
+
+    /**
+     * Title and thumbnail of a YouTube or TikTok link from their free oEmbed endpoints (no key, straight from the phone).
+     * Null for other links or when the platform doesn't answer.
+     */
+    suspend fun linkPreview(url: String): LinkPreview? = withContext(Dispatchers.IO) {
+        val endpoint = LinkPreviews.endpoint(url) ?: return@withContext null
+        runCatching {
+            http.newCall(Request.Builder().url(endpoint).header("User-Agent", "Mozilla/5.0 (Android) PUJAKARYA").build()).execute().use { r ->
+                if (r.isSuccessful) LinkPreviews.parse(r.body?.string().orEmpty()) else null
+            }
+        }.getOrNull()
+    }
 
     suspend fun teamQuota(date: String? = null): TeamQuota {
         val o = call("teamQuota", JSONObject().apply { if (date != null) put("date", date) })
@@ -228,7 +245,7 @@ class Backend(private val settings: SettingsStore, private val resolver: Content
         return InspirationFeed(o.optString("fetchedAt"), (0 until arr.length()).map { i ->
             arr.getJSONObject(i).let {
                 InspirationItem(it.optString("source"), it.optString("region"), it.optString("title"), it.optString("detail"),
-                    it.optString("link"), it.optString("signal"), it.optString("published"))
+                    it.optString("link"), it.optString("signal"), it.optString("published"), it.optString("client"))
             }
         })
     }
