@@ -21,16 +21,26 @@
  *   WEEKLY_REMINDER_MAX     optional, default 25: the Friday 16:00 reminder goes only to people with this many ideas or fewer
  *   WEEKLY_DEADLINE         optional, default "FRI 19:00" (Jakarta time). A week runs from one deadline to the next,
  *                           so ideas sent after Friday 19:00 count toward the following week.
+ *   EDIT_WINDOW_HOURS       optional, default 48: how long employees can edit their own entries (ideas only while still New)
+ *
+ * Roles (Users tab, Role column): Super Admin (also everyone in SUPER_ADMINS), Admin, Employee, Client.
+ * A Client sees only their own brand (Users → Client column, or their email in the Clients tab's Contact Emails):
+ * its published content and results, ideas a Super Admin shared with them, and the calendar. Never anything else.
  */
 
+var EDITED = ['Last Edited At', 'Last Edited By'];
 var TABS = {
-  Content: ['ID', 'Submitted At', 'Submitted By', 'Submitter Name', 'Title', 'Platform', 'Format', 'Published Date', 'URL', 'Program / Campaign', 'Notes', 'Idea ID'],
-  Performance: ['ID', 'Content ID', 'Content Title', 'Submitted At', 'Submitted By', 'Submitter Name', 'Metric Date', 'Views', 'Reach', 'Likes', 'Comments', 'Shares', 'Saves', 'Watch Time', 'Notes'],
-  References: ['ID', 'Submitted At', 'Submitted By', 'Submitter Name', 'Type', 'Title', 'Link', 'Drive Files', 'Category', 'Tags', 'Notes'],
-  Ideas: ['ID', 'Submitted At', 'Submitted By', 'Submitter Name', 'Category', 'Title', 'Description', 'Topics', 'Platforms', 'Target Audience', 'Reference Links', 'Drive Files', 'Event Date', 'Location', 'Estimated Budget', 'Status', 'Approved By', 'Approved At', 'Status Note', 'Status Updated By', 'Status Updated At', 'Content IDs'],
-  Trends: ['ID', 'Spotted Date', 'Submitted At', 'Submitted By', 'Submitter Name', 'Topic', 'Platform', 'Link', 'Description', 'Why It Matters', 'Momentum', 'Tags']
+  Content: ['ID', 'Submitted At', 'Submitted By', 'Submitter Name', 'Title', 'Platform', 'Format', 'Published Date', 'URL', 'Program / Campaign', 'Notes', 'Idea ID', 'Client'].concat(EDITED),
+  Performance: ['ID', 'Content ID', 'Content Title', 'Submitted At', 'Submitted By', 'Submitter Name', 'Metric Date', 'Views', 'Reach', 'Likes', 'Comments', 'Shares', 'Saves', 'Watch Time', 'Notes'].concat(EDITED),
+  References: ['ID', 'Submitted At', 'Submitted By', 'Submitter Name', 'Type', 'Title', 'Link', 'Drive Files', 'Category', 'Tags', 'Notes', 'Client'].concat(EDITED),
+  Ideas: ['ID', 'Submitted At', 'Submitted By', 'Submitter Name', 'Category', 'Title', 'Description', 'Topics', 'Platforms', 'Target Audience', 'Reference Links', 'Drive Files', 'Event Date', 'Location', 'Estimated Budget', 'Status', 'Approved By', 'Approved At', 'Status Note', 'Status Updated By', 'Status Updated At', 'Content IDs', 'Client', 'Shared With Client', 'Shared At', 'Shared By'].concat(EDITED),
+  Trends: ['ID', 'Spotted Date', 'Submitted At', 'Submitted By', 'Submitter Name', 'Topic', 'Platform', 'Link', 'Description', 'Why It Matters', 'Momentum', 'Tags', 'Client'].concat(EDITED),
+  // One row per brand; the Name is what records put in their Client column. Contact Emails = who may sign in as that client.
+  Clients: ['Name', 'Category', 'Competitors', 'Priority Channels', 'Regions', 'Contact Emails', 'Active', 'Notes', 'Submitted At', 'Submitted By', 'Submitter Name'].concat(EDITED),
+  // Indonesian promo moments (paydays, twin dates, holidays) plus any brand's own dates (Client column).
+  Calendar: ['ID', 'Date', 'End Date', 'Moment', 'Indonesian', 'Type', 'Client', 'Notes', 'Active', 'Submitted At', 'Submitted By', 'Submitter Name'].concat(EDITED)
 };
-var PREFIX = { Content: 'CT', Performance: 'PF', References: 'RF', Ideas: 'ID', Trends: 'TR' };
+var PREFIX = { Content: 'CT', Performance: 'PF', References: 'RF', Ideas: 'ID', Trends: 'TR', Clients: 'CL', Calendar: 'CA' };
 var TOPICS = 'Topics';
 var TOPIC_HEADERS = ['Topic', 'Indonesian', 'Active', 'Order'];
 var DEFAULT_TOPICS = [
@@ -43,7 +53,7 @@ var DEFAULT_TOPICS = [
   ['DIY & Crafts', 'DIY & Kerajinan'], ['Movies & TV', 'Film & TV'], ['Others', 'Lainnya']
 ];
 var USERS = 'Users';
-var USER_HEADERS = ['Employee ID', 'Name', 'Email', 'Role', 'Active', 'Password Hash', 'Salt', 'Must Change Password', 'Created At', 'Last Login', 'Photo'];
+var USER_HEADERS = ['Employee ID', 'Name', 'Email', 'Role', 'Active', 'Password Hash', 'Salt', 'Must Change Password', 'Created At', 'Last Login', 'Photo', 'Client'];
 var SESSIONS = '_Sessions';
 var SESSION_HEADERS = ['Token Hash', 'User Key', 'Created At', 'Expires At'];
 var SESSION_DAYS = 30;
@@ -78,12 +88,17 @@ function handle_(req) {
     case 'loginGoogle': return loginGoogle_(req);
   }
   var user = requireUser_(req.token);
+  if (roleOf_(user) === 'Client' && CLIENT_ACTIONS.indexOf(req.action) < 0) {
+    throw fail_('This part of PUJAKARYA is for the team only.', 'forbidden');
+  }
   switch (req.action) {
     case 'me': return { user: publicUser_(user), quota: quotaFor_(user, today_()) };
     case 'logout': return logout_(req.token);
     case 'changePassword': return changePassword_(user, req);
-    case 'list': return list_(req);
+    case 'list': return list_(user, req);
     case 'append': return append_(user, req);
+    case 'update': return update_(user, req);
+    case 'shareIdeas': return shareIdeas_(user, req);
     case 'startUpload': return startUpload_(user, req);
     case 'teamQuota': return teamQuota_(user, req);
     case 'approveIdeas': return approveIdeas_(user, req);
@@ -170,7 +185,62 @@ function ensureTabs_() {
   if (topics.getLastRow() <= 1) {
     topics.getRange(2, 1, DEFAULT_TOPICS.length, 4).setValues(DEFAULT_TOPICS.map(function (t, i) { return [t[0], t[1], 'TRUE', i + 1]; }));
   }
+  if (ss_().getSheetByName('Calendar').getLastRow() <= 1) addCalendarRows_(HOLIDAYS_2027.concat(retailMoments_(2027)));
   cache.put('tabs_ok', '1', 600);
+}
+
+// --------------------------------------------------------------------------- Promo calendar
+
+/**
+ * 2027 dates from the government's joint decree on national holidays and collective leave (SKB 3 Menteri),
+ * plus retail moments. Ramadan's first day is set later by the Ministry of Religious Affairs, so it is marked as estimated.
+ * [date, end date, moment, Indonesian, type, notes]
+ */
+var HOLIDAYS_2027 = [
+  ['2027-01-01', '', 'New Year', 'Tahun Baru', 'Holiday', ''],
+  ['2027-02-06', '', 'Chinese New Year', 'Imlek', 'Holiday', 'Collective leave on 5 Feb'],
+  ['2027-02-14', '', "Valentine's Day", 'Hari Valentine', 'Retail moment', ''],
+  ['2027-02-08', '2027-03-09', 'Ramadan', 'Ramadan', 'Season', 'Start estimated (8 or 9 Feb); the Ministry of Religious Affairs sets it. Sahur hours see big traffic peaks.'],
+  ['2027-03-10', '2027-03-11', 'Eid al-Fitr (Lebaran)', 'Idulfitri 1448 H', 'Holiday', 'Collective leave 9, 12 and 15 Mar. Biggest FMCG and gifting peak of the year.'],
+  ['2027-05-17', '', 'Eid al-Adha', 'Iduladha 1448 H', 'Holiday', 'Collective leave on 18 May'],
+  ['2027-08-17', '', 'Independence Day', 'Hari Kemerdekaan', 'Holiday', '17an promos and community events'],
+  ['2027-12-22', '', "Mother's Day", 'Hari Ibu', 'Retail moment', ''],
+  ['2027-12-25', '', 'Christmas', 'Natal', 'Holiday', 'Collective leave on 24 Dec']
+];
+
+/** Paydays (25th to month end) and twin dates (1.1 to 12.12) for a year; 12.12 is Harbolnas. */
+function retailMoments_(year) {
+  var out = [];
+  for (var m = 1; m <= 12; m++) {
+    var mm = ('0' + m).slice(-2);
+    var last = new Date(Date.UTC(year, m, 0)).getUTCDate();
+    out.push([year + '-' + mm + '-25', year + '-' + mm + '-' + last, 'Payday sale', 'Gajian', 'Payday', 'Marketplaces often warm up from the 22nd.']);
+    out.push([year + '-' + mm + '-' + mm, '', m === 12 ? '12.12 Harbolnas' : m + '.' + m + ' twin date', m === 12 ? 'Harbolnas 12.12' : 'Tanggal kembar ' + m + '.' + m,
+      m === 12 ? 'Shopping day' : 'Twin date', m >= 10 ? 'A major marketplace campaign.' : '']);
+  }
+  return out;
+}
+
+function addCalendarRows_(rows) {
+  var t = readTable_('Calendar');
+  var stamp = now_();
+  var values = rows.sort(function (a, b) { return a[0] < b[0] ? -1 : 1; }).map(function (x) {
+    var v = { 'ID': newId_('Calendar'), 'Date': x[0], 'End Date': x[1], 'Moment': x[2], 'Indonesian': x[3], 'Type': x[4], 'Notes': x[5],
+      'Active': 'TRUE', 'Submitted At': stamp, 'Submitted By': 'PUJAKARYA', 'Submitter Name': 'PUJAKARYA' };
+    return t.header.map(function (h) { return v[h] === undefined ? '' : v[h]; });
+  });
+  if (values.length) t.sheet.getRange(t.sheet.getLastRow() + 1, 1, values.length, t.header.length).setValues(values);
+  return values.length;
+}
+
+function menuAddRetailYear() {
+  var ui = SpreadsheetApp.getUi();
+  var r = ui.prompt('Promo calendar', 'Add paydays and twin dates for which year? (holidays change every year: add those by hand)', ui.ButtonSet.OK_CANCEL);
+  if (r.getSelectedButton() !== ui.Button.OK) return;
+  var year = Number(r.getResponseText());
+  if (!(year >= 2026 && year <= 2100)) { ui.alert('Type a year, such as 2028.'); return; }
+  ensureTabs_();
+  ui.alert('Added ' + addCalendarRows_(retailMoments_(year)) + ' dates for ' + year + ' to the Calendar tab.');
 }
 
 function readTable_(name) {
@@ -219,19 +289,65 @@ function roleOf_(u) {
   var r = String(u['Role'] || '').trim();
   if (/^super/i.test(r)) return 'Super Admin';
   if (/^admin/i.test(r)) return 'Admin';
+  if (/^client/i.test(r)) return 'Client';
   return 'Employee';
+}
+
+function isAdminRole_(role) { return role === 'Super Admin' || role === 'Admin'; }
+
+/** What a signed-in client may call. Everything else is for the team. */
+var CLIENT_ACTIONS = ['me', 'logout', 'changePassword', 'list', 'topics'];
+
+/** Who may add rows to each tab. */
+var APPEND_ROLES = {
+  Content: ['Super Admin', 'Admin', 'Employee'], Performance: ['Super Admin', 'Admin', 'Employee'],
+  References: ['Super Admin', 'Admin', 'Employee'], Ideas: ['Super Admin', 'Admin', 'Employee'],
+  Trends: ['Super Admin', 'Admin', 'Employee'], Calendar: ['Super Admin', 'Admin'], Clients: ['Super Admin']
+};
+
+/** Columns the backend fills in itself: never taken from what the app sends, on adding or editing. */
+var SYSTEM_COLUMNS = ['ID', 'Submitted At', 'Submitted By', 'Submitter Name', 'Approved By', 'Approved At', 'Status',
+  'Status Note', 'Status Updated By', 'Status Updated At', 'Content IDs', 'Shared With Client', 'Shared At', 'Shared By',
+  'Last Edited At', 'Last Edited By'];
+
+/** Also fixed once a row exists: files already uploaded and the links that tie records together. */
+var LOCKED_ON_EDIT = ['Drive Files', 'Content ID', 'Content Title', 'Idea ID'];
+
+/**
+ * The client a Client-role person belongs to: the Users tab's Client column, or the Clients row listing their email.
+ * Returns { name, active } or null.
+ */
+function clientOf_(u) {
+  var t = readTable_('Clients');
+  var h = t.header, iName = h.indexOf('Name'), iEmails = h.indexOf('Contact Emails'), iActive = h.indexOf('Active');
+  var wanted = String(u['Client'] || '').trim().toLowerCase();
+  var email = String(u['Email'] || '').trim().toLowerCase();
+  for (var r = 0; r < t.rows.length; r++) {
+    var name = cellText_(t.rows[r][iName]).trim();
+    if (!name) continue;
+    var match = wanted ? name.toLowerCase() === wanted
+      : (email && iEmails >= 0 && list_csv_(String(t.rows[r][iEmails]).replace(/[;\n\s]+/g, ',')).indexOf(email) >= 0);
+    if (match) {
+      var a = iActive < 0 ? '' : cellText_(t.rows[r][iActive]).trim().toLowerCase();
+      return { name: name, active: !/^(false|no|n|0)$/.test(a) };
+    }
+  }
+  return wanted ? { name: String(u['Client']).trim(), active: true } : null;
 }
 
 function publicUser_(u) {
   var role = roleOf_(u);
+  var client = role === 'Client' ? clientOf_(u) : null;
   return {
     key: userKey_(u),
     employeeId: u['Employee ID'] || '',
     name: u['Name'] || u['Email'] || u['Employee ID'],
     email: u['Email'] || '',
     role: role,
-    isAdmin: role !== 'Employee',
-    quotaExempt: role === 'Super Admin',
+    isAdmin: isAdminRole_(role),
+    client: client ? client.name : '',
+    editWindowHours: editWindowHours_(),
+    quotaExempt: role === 'Super Admin' || role === 'Client',
     hasPassword: !!u['Password Hash'],
     mustChangePassword: !!u['Password Hash'] && /^(true|yes|y|1)$/i.test(String(u['Must Change Password'] || '')),
     photo: String(u['Photo'] || ''),
@@ -269,7 +385,24 @@ function requireUser_(token) {
   }
   var u = findUser_(key);
   if (!u || !isActive_(u)) throw fail_('This account is disabled. Ask an admin.', 'unauthenticated');
+  checkClientAccess_(u, 'unauthenticated');
   return u;
+}
+
+/** A client person needs a client that exists and is active. */
+function checkClientAccess_(u, code) {
+  if (roleOf_(u) !== 'Client') return;
+  var c = clientOf_(u);
+  if (!c) throw fail_('This account is not linked to a client yet. Ask PUJAKARYA to add it.', code || 'forbidden');
+  if (!c.active) throw fail_('This client account is paused. Contact PUJAKARYA.', code || 'forbidden');
+}
+
+function editWindowHours_() { return Number(prop_('EDIT_WINDOW_HOURS', '48')) || 48; }
+
+/** The active client whose Contact Emails list [email], or null. */
+function clientByContact_(email) {
+  var c = clientOf_({ 'Email': email });
+  return c && c.active ? c : null;
 }
 
 function logout_(token) {
@@ -289,6 +422,7 @@ function loginPassword_(req) {
     throw fail_('Wrong employee ID or password.', 'bad_credentials');
   }
   if (!isActive_(u)) throw fail_('This account is disabled. Ask an admin.', 'forbidden');
+  checkClientAccess_(u);
   var token = createSession_(u);
   return { token: token, user: publicUser_(u), quota: quotaFor_(u, today_()) };
 }
@@ -304,20 +438,22 @@ function loginGoogle_(req) {
 
   var u = findUser_(email);
   var domain = email.split('@')[1];
-  var autoOk = superAdmins_().indexOf(email) >= 0 || list_csv_(prop_('ALLOWED_GOOGLE_DOMAINS')).indexOf(domain) >= 0;
+  var staffOk = superAdmins_().indexOf(email) >= 0 || list_csv_(prop_('ALLOWED_GOOGLE_DOMAINS')).indexOf(domain) >= 0;
+  var asClient = !u && !staffOk ? clientByContact_(email) : null;
   if (!u) {
-    if (!autoOk) throw fail_(email + ' is not registered. Ask an admin to add you in the Users tab.', 'forbidden');
-    var role = superAdmins_().indexOf(email) >= 0 ? 'Super Admin' : 'Employee';
+    if (!staffOk && !asClient) throw fail_(email + ' is not registered. Ask an admin to add you in the Users tab.', 'forbidden');
+    var role = superAdmins_().indexOf(email) >= 0 ? 'Super Admin' : (asClient ? 'Client' : 'Employee');
     var name = email.split('@')[0];
     var who = UrlFetchApp.fetch('https://openidconnect.googleapis.com/v1/userinfo',
       { headers: { Authorization: 'Bearer ' + req.accessToken }, muteHttpExceptions: true });
     if (who.getResponseCode() === 200) name = JSON.parse(who.getContentText()).name || name;
     var t = readTable_(USERS);
-    var fresh = { 'Name': name, 'Email': email, 'Role': role, 'Active': 'TRUE', 'Created At': now_() };
+    var fresh = { 'Name': name, 'Email': email, 'Role': role, 'Active': 'TRUE', 'Created At': now_(), 'Client': asClient ? asClient.name : '' };
     t.sheet.appendRow(t.header.map(function (h) { return fresh[h] || ''; }));
     u = findUser_(email);
   }
   if (!isActive_(u)) throw fail_('This account is disabled. Ask an admin.', 'forbidden');
+  checkClientAccess_(u);
   var token = createSession_(u);
   return { token: token, user: publicUser_(u), quota: quotaFor_(u, today_()) };
 }
@@ -348,10 +484,59 @@ function checkTab_(tab) {
   if (!TABS[tab]) throw fail_('Unknown tab: ' + tab, 'bad_request');
 }
 
-function list_(req) {
+function truthy_(v) { return /^(true|yes|y|1)$/i.test(String(v === undefined || v === null ? '' : v).trim()); }
+function sameText_(a, b) { return String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase(); }
+
+/** Text typed in the app is never evaluated as a formula. */
+function cellValue_(x) {
+  if (x === null || x === undefined) return '';
+  if (typeof x === 'number' || typeof x === 'boolean') return x;
+  x = String(x);
+  return /^[=+\-@]/.test(x) ? "'" + x : x;
+}
+
+/**
+ * What a client may see of each tab: which rows, and only these columns.
+ * Anything not listed here (references, team finds, quotas, notes, other brands) never leaves the backend for a client.
+ */
+var CLIENT_VIEW = {
+  Content: ['ID', 'Title', 'Platform', 'Format', 'Published Date', 'URL', 'Program / Campaign', 'Client'],
+  Performance: ['ID', 'Content ID', 'Content Title', 'Metric Date', 'Views', 'Reach', 'Likes', 'Comments', 'Shares', 'Saves', 'Watch Time'],
+  Ideas: ['ID', 'Category', 'Title', 'Description', 'Topics', 'Platforms', 'Target Audience', 'Event Date', 'Location', 'Status', 'Client', 'Shared At'],
+  Calendar: ['ID', 'Date', 'End Date', 'Moment', 'Indonesian', 'Type', 'Client'],
+  Clients: ['Name', 'Category', 'Priority Channels', 'Regions']
+};
+
+/** Rows of [tab] that the client [name] may see, as objects holding only the allowed columns. */
+function clientRows_(tab, name) {
+  var cols = CLIENT_VIEW[tab];
+  if (!cols || !name) return [];
+  var t = readTable_(tab);
+  var all = t.rows.filter(function (r) { return r.join('') !== ''; }).map(function (r) { return rowObject_(t.header, r); });
+  var keep;
+  if (tab === 'Content') keep = function (o) { return sameText_(o['Client'], name); };
+  else if (tab === 'Ideas') keep = function (o) { return sameText_(o['Client'], name) && truthy_(o['Shared With Client']); };
+  else if (tab === 'Calendar') keep = function (o) { return !/^(false|no|n|0)$/i.test(String(o['Active'] || '').trim()) && (!String(o['Client'] || '').trim() || sameText_(o['Client'], name)); };
+  else if (tab === 'Clients') keep = function (o) { return sameText_(o['Name'], name); };
+  else if (tab === 'Performance') {
+    var ids = clientRows_('Content', name).map(function (c) { return c['ID']; });
+    keep = function (o) { return ids.indexOf(o['Content ID']) >= 0; };
+  }
+  return all.filter(keep).map(function (o) {
+    var out = {};
+    cols.forEach(function (c) { if (o[c] !== undefined) out[c] = o[c]; });
+    return out;
+  });
+}
+
+function list_(u, req) {
   checkTab_(req.tab);
-  var t = readTable_(req.tab);
   var limit = Math.min(Number(req.limit) || 400, 2000);
+  if (roleOf_(u) === 'Client') {
+    var c = clientOf_(u);
+    return { rows: clientRows_(req.tab, c && c.name).slice(-limit).reverse() };
+  }
+  var t = readTable_(req.tab);
   var rows = t.rows.slice(-limit).filter(function (r) { return r.join('') !== ''; }).map(function (r) { return rowObject_(t.header, r); });
   rows.reverse();
   return { rows: rows };
@@ -359,21 +544,21 @@ function list_(req) {
 
 function append_(u, req) {
   checkTab_(req.tab);
-  var v = req.values || {};
+  var role = roleOf_(u);
+  if ((APPEND_ROLES[req.tab] || []).indexOf(role) < 0) throw fail_('You can\'t add to ' + req.tab + '.', 'forbidden');
+  var v = {};
+  var given = req.values || {};
+  Object.keys(given).forEach(function (k) { if (SYSTEM_COLUMNS.indexOf(k) < 0) v[k] = given[k]; });
   var id = newId_(req.tab);
   v['ID'] = id;
   v['Submitted At'] = now_();
   v['Submitted By'] = userKey_(u);
   v['Submitter Name'] = u['Name'] || userKey_(u);
+  if (req.tab === 'Ideas') v['Status'] = 'New';
+  if ((req.tab === 'Calendar' || req.tab === 'Clients') && !v['Active']) v['Active'] = 'TRUE';
+  if (req.tab === 'Clients' && !String(v['Name'] || '').trim()) throw fail_('Give the client a name.', 'bad_request');
   var t = readTable_(req.tab);
-  var row = t.header.map(function (h) {
-    var x = v[h];
-    if (x === null || x === undefined) return '';
-    if (typeof x === 'number' || typeof x === 'boolean') return x;
-    x = String(x);
-    // Text typed by employees is never evaluated as a formula.
-    return /^[=+\-@]/.test(x) ? "'" + x : x;
-  });
+  var row = t.header.map(function (h) { return cellValue_(v[h]); });
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
@@ -383,6 +568,83 @@ function append_(u, req) {
   var out = { id: id };
   if (req.tab === 'Ideas') out.quota = quotaFor_(u, today_());
   return out;
+}
+
+/**
+ * Whether [u] may edit this row. Super Admins and Admins: any row. Employees: their own rows, for EDIT_WINDOW_HOURS
+ * after adding them, and ideas only while they are still New (not yet reviewed). Calendar: admins only. Clients: Super Admins only.
+ */
+function canEdit_(u, tab, row) {
+  var role = roleOf_(u);
+  if (tab === 'Clients') return role === 'Super Admin' ? { ok: true } : { ok: false, why: 'Only Super Admins can edit clients.' };
+  if (isAdminRole_(role)) return { ok: true };
+  if (role !== 'Employee' || tab === 'Clients' || tab === 'Calendar') return { ok: false, why: 'Only admins can edit this.' };
+  if (!sameText_(row['Submitted By'], userKey_(u))) return { ok: false, why: 'You can only edit your own entries.' };
+  if (tab === 'Ideas' && row['Status'] && row['Status'] !== 'New') return { ok: false, why: 'This idea has been reviewed, so it can\'t be edited any more.' };
+  if (minutesSince_(String(row['Submitted At']).substring(0, 16)) > editWindowHours_() * 60) {
+    return { ok: false, why: 'Entries can be edited for ' + editWindowHours_() + ' hours. Ask an admin to change this one.' };
+  }
+  return { ok: true };
+}
+
+/** Edits one row by ID: only the columns sent, never the ones the backend owns. Stamps Last Edited At/By. */
+function update_(u, req) {
+  checkTab_(req.tab);
+  var id = String(req.id || '').trim();
+  var key = req.tab === 'Clients' ? 'Name' : 'ID';
+  if (!id) throw fail_('Which entry?', 'bad_request');
+  var given = req.values || {};
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var t = readTable_(req.tab);
+    var iKey = t.header.indexOf(key);
+    var r = -1;
+    for (var i = 0; i < t.rows.length; i++) if (sameText_(t.rows[i][iKey], id)) { r = i; break; }
+    if (r < 0) throw fail_('That entry is no longer in the Sheet.', 'not_found');
+    var row = rowObject_(t.header, t.rows[r]);
+    var check = canEdit_(u, req.tab, row);
+    if (!check.ok) throw fail_(check.why, 'forbidden');
+    var changed = 0;
+    t.header.forEach(function (h, c) {
+      if (!h || !(h in given) || SYSTEM_COLUMNS.indexOf(h) >= 0 || LOCKED_ON_EDIT.indexOf(h) >= 0 || h === key) return;
+      var value = cellValue_(given[h]);
+      if (String(value) === row[h]) return;
+      t.sheet.getRange(r + 2, c + 1).setValue(value);
+      changed++;
+    });
+    if (changed) {
+      var stamp = now_();
+      var iAt = t.header.indexOf('Last Edited At'), iBy = t.header.indexOf('Last Edited By');
+      if (iAt >= 0) t.sheet.getRange(r + 2, iAt + 1).setValue(stamp);
+      if (iBy >= 0) t.sheet.getRange(r + 2, iBy + 1).setValue(u['Name'] || userKey_(u));
+    }
+    return { id: id, changed: changed };
+  } finally { lock.releaseLock(); }
+}
+
+/** Super Admins share ideas with the idea's client (shared = true), or take them back (false). */
+function shareIdeas_(u, req) {
+  if (roleOf_(u) !== 'Super Admin') throw fail_('Only Super Admins can share ideas with a client.', 'forbidden');
+  var ids = (req.ids || []).map(String);
+  var on = req.shared !== false;
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var t = readTable_('Ideas');
+    var h = t.header, stamp = now_(), who = u['Name'] || userKey_(u), n = 0, missing = 0;
+    t.rows.forEach(function (r, i) {
+      if (ids.indexOf(String(r[h.indexOf('ID')])) < 0) return;
+      if (on && !cellText_(r[h.indexOf('Client')]).trim()) { missing++; return; }
+      var row = i + 2;
+      t.sheet.getRange(row, h.indexOf('Shared With Client') + 1).setValue(on ? 'TRUE' : 'FALSE');
+      t.sheet.getRange(row, h.indexOf('Shared At') + 1).setValue(on ? stamp : '');
+      t.sheet.getRange(row, h.indexOf('Shared By') + 1).setValue(on ? who : '');
+      n++;
+    });
+    if (missing && !n) throw fail_('Pick a client for this idea first.', 'bad_request');
+    return { updated: n, skipped: missing };
+  } finally { lock.releaseLock(); }
 }
 
 // --------------------------------------------------------------------------- Uploads
@@ -501,7 +763,7 @@ function teamQuota_(u, req) {
   var weekly = weeklyQuota_();
   var t = readTable_(USERS);
   var people = t.rows.map(function (r) { return rowObject_(t.header, r); })
-    .filter(function (x) { return userKey_(x) && isActive_(x); })
+    .filter(function (x) { return userKey_(x) && isActive_(x) && roleOf_(x) !== 'Client'; })
     .map(function (x) {
       var p = publicUser_(x);
       var c = counts[p.key.toLowerCase()] || 0;
@@ -563,7 +825,7 @@ function people_() {
   var t = readTable_(USERS);
   return {
     people: t.rows.map(function (r) { return rowObject_(t.header, r); })
-      .filter(function (x) { return userKey_(x) && isActive_(x); })
+      .filter(function (x) { return userKey_(x) && isActive_(x) && roleOf_(x) !== 'Client'; })
       .map(function (x) { return { key: userKey_(x), name: x['Name'] || userKey_(x), photo: String(x['Photo'] || '') }; })
   };
 }
@@ -849,6 +1111,7 @@ function onOpen() {
   SpreadsheetApp.getUi().createMenu('PUJAKARYA')
     .addItem('Set up tabs', 'menuSetUpTabs')
     .addItem('Set password for a user…', 'menuSetPassword')
+    .addItem('Add paydays and twin dates for a year…', 'menuAddRetailYear')
     .addSeparator()
     .addItem('Back up now', 'menuBackupNow')
     .addItem('Turn on daily backup (02:00)', 'menuEnableBackup')

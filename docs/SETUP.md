@@ -51,6 +51,7 @@ with them as **Viewer** (or with your Google Workspace domain).
    | `ANDROID_CLIENT_ID` | *(optional, recommended)* the Android OAuth client ID from step 4 |
    | `PHOTOS_FOLDER_ID` | *(optional)* Drive folder for profile photos. If empty, a folder *PUJAKARYA Profile Photos* is made on first use |
    | `YOUTUBE_API_KEY` | *(optional)* a free YouTube Data API key, to add YouTube's most popular videos in Indonesia to the Inspiration feed |
+   | `EDIT_WINDOW_HOURS` | *(optional)* defaults to `48`: how long employees can edit their own entries after sending them (ideas only while still *New*) |
 
    These values stay private in your Google account. **Never** put emails or passwords in this public repo.
 5. Click **Deploy → New deployment** → type **Web app**:
@@ -59,7 +60,8 @@ with them as **Viewer** (or with your Google Workspace domain).
    - Click **Deploy**, approve the permissions (Google shows an "unverified app" warning for your own script: **Advanced → Go to … (unsafe)** is expected here).
 6. Copy the **Web app URL** (ends in `/exec`). This is the *backend URL*.
 7. Back in the Sheet, reload the page. A **PUJAKARYA** menu appears → **Set up tabs**. You'll now see the tabs
-   Content, Performance, References, Ideas, Trends, Users and Topics (plus a hidden `_Sessions` tab).
+   Content, Performance, References, Ideas, Trends, Users, Topics, Clients and Calendar (plus a hidden `_Sessions` tab).
+   Existing tabs keep their data; missing columns (such as *Client* and *Last Edited At/By*) are added at the end.
    The **Topics** tab holds the idea topic tags (24 common social-media categories, in English and Indonesian).
    Add a row to add a tag, set **Active** to `FALSE` to hide one, and use **Order** to sort them. Apps pick up the
    change the next time they sign in or reopen. Keep *Others* so people can type their own.
@@ -75,8 +77,15 @@ with them as **Viewer** (or with your Google Workspace domain).
    **YouTube Data API v3**, create an **API key** (restrict it to that API) and put it in `YOUTUBE_API_KEY`.
    TikTok and Instagram have no free way to read their trends, so those stay with the team's own finds.
 
+10. **Calendar** (Indonesian moments for planning): **Set up tabs** fills an empty Calendar tab with the 2027 national
+    holidays and joint leave days (SKB 3 Menteri), the estimated start of Ramadan, monthly paydays (*Gajian*, 25th to month end)
+    and the twin-date sales (1.1 … 12.12 Harbolnas). For another year, use **PUJAKARYA → Add paydays and twin dates for a year…**
+    and add that year's holidays by hand once the government publishes them. Leave *Client* empty for a moment everyone sees,
+    or put a brand's name to show it to that client only. Set **Active** to `FALSE` to hide a row.
+
 > When you change `Code.gs` later: **Deploy → Manage deployments → ✏️ → Version: New version → Deploy**.
-> The URL stays the same.
+> The URL stays the same. Then choose **PUJAKARYA → Set up tabs** once, so new tabs and columns appear straight away
+> (otherwise the backend adds them on its own within about 10 minutes).
 
 ## 3. Add employees
 
@@ -92,6 +101,37 @@ In the **Users** tab, add one row per person:
   Share the starting password privately, one person at a time.
 - To block someone, set **Active** to `FALSE`.
 - Super Admins listed in `SUPER_ADMINS` don't need a row; one is created when they first sign in with Google.
+
+### Who can do what
+
+| Role | Can do |
+|---|---|
+| **Super Admin** | Everything: approve or reject ideas, edit any record, manage the Clients and Calendar tabs, share ideas with a client. No idea quota. |
+| **Admin** | Edit any record, move ideas to *In production* / *Published*, add Calendar moments, see the team overview. |
+| **Employee** | Add records; edit **their own** entries for 48 hours after sending them (`EDIT_WINDOW_HOURS`). Ideas can be edited only while still *New*. Attachments and the linked idea stay as they are. |
+| **Client** | View only, and only their own brand. Clients don't use the Android app; their web portal comes in a later step. |
+
+Every edit is stamped in the *Last Edited At* and *Last Edited By* columns, and the app shows "Edited by … on …".
+
+## 3b. Add clients
+
+Each brand you work for is one row in the **Clients** tab. The **Name** is what records use in their *Client* column,
+so pick it once and keep it (if you rename a client, change the *Client* column of their records too).
+
+| Name | Category | Competitors | Priority Channels | Regions | Contact Emails | Active | Notes |
+|---|---|---|---|---|---|---|---|
+| Brand name | e.g. F&B | brands to watch | e.g. Instagram, TikTok | e.g. Jabodetabek | the client's Google emails, comma-separated | TRUE | internal only |
+
+- When the team logs content, ideas, references or trends, they can pick the client on the form.
+- Ideas stay internal until a Super Admin opens the idea and taps **Share with (client name)**. Pick a client for the idea first.
+- **Client sign-in**: anyone listed in *Contact Emails* of an active client can sign in with Google. A Users row
+  with Role `Client` is made for them automatically. You can also add one yourself: Role `Client` and the brand's Name
+  in the Users tab's **Client** column.
+- A client sees only their own brand: content and its performance numbers, ideas you shared, the Calendar (shared
+  moments plus their own) and their own Clients row. Internal columns (Competitors, Contact Emails, Notes, who submitted
+  what, budgets, references and trends) are never sent to them.
+- To pause a client, set **Active** to `FALSE` in the Clients tab (or in their Users row). They are signed out on their
+  next request.
 
 ## 4. Google Sign-In (Google Cloud, free)
 
@@ -203,3 +243,5 @@ Instant push would need Firebase Cloud Messaging (also free); this version avoid
 | Google sign-in shows a *developer error* | Package name or SHA-1 in the Cloud console doesn't match the installed APK. |
 | Upload says "No Drive folder is set up" | Set `REFERENCES_FOLDER_ID` in Script properties. |
 | "App not installed" during an update | The new APK was signed with a different key. Use the same keystore secrets. |
+| No **Edit** button on an entry | Employees can edit only their own entries, for 48 hours (`EDIT_WINDOW_HOURS`); ideas only while still *New*. Admins can edit any entry. |
+| A client sees "not linked to a client yet" | Add their email to that client's *Contact Emails* (and check the client is *Active*), or set their Users row's *Client* column. |

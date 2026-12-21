@@ -2,6 +2,8 @@ package com.pujakarya.tracker.data
 
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 
 /** One tab per record type in the company Google Sheet (column names are defined in backend/Code.gs). */
@@ -11,6 +13,8 @@ enum class RecordTab(val title: String) {
     REFERENCES("References"),
     IDEAS("Ideas"),
     TRENDS("Trends"),
+    /** The brands we work for; records name one in their Client column. Managed by Super Admins. */
+    CLIENTS("Clients"),
 }
 
 /** A sheet row read by header name, so admins can add extra columns without breaking the app. */
@@ -33,6 +37,38 @@ object Records {
 
     /** Parses yyyy-MM-dd (and the yyyy-MM-dd HH:mm stamps) leniently; null when a person typed something else. */
     fun parseDate(s: String): LocalDate? = runCatching { LocalDate.parse(s.take(10), dateFmt) }.getOrNull()
+}
+
+/** Who may do what. Mirrors canEdit_ in backend/Code.gs, which has the final say. */
+object Access {
+    private val jakarta: ZoneId = ZoneId.of("Asia/Jakarta")
+    private val stampFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+
+    fun isAdmin(user: User) = user.role == "Super Admin" || user.role == "Admin"
+    fun isClient(user: User) = user.role == "Client"
+
+    /**
+     * Super Admins and Admins edit any record (clients: Super Admins only). Employees edit their own records for
+     * [User.editWindowHours] after adding them, and ideas only while they are still New.
+     */
+    fun canEdit(user: User, tab: RecordTab, row: SheetRow): Boolean = when {
+        isClient(user) -> false
+        tab == RecordTab.CLIENTS -> user.role == "Super Admin"
+        isAdmin(user) -> true
+        !row["Submitted By"].equals(user.key, ignoreCase = true) -> false
+        tab == RecordTab.IDEAS && row["Status"].isNotBlank() && row["Status"] != "New" -> false
+        else -> within(row["Submitted At"], user.editWindowHours)
+    }
+
+    private fun within(stamp: String, hours: Int): Boolean {
+        val at = runCatching { LocalDateTime.parse(stamp.take(16), stampFmt).atZone(jakarta) }.getOrNull() ?: return false
+        return at.plusHours(hours.toLong()).isAfter(ZonedDateTime.now(jakarta))
+    }
+
+    /** Active client names from the Clients tab, for the pickers on forms. */
+    fun clientNames(rows: List<SheetRow>): List<String> =
+        rows.filter { !Regex("^(false|no|n|0)$", RegexOption.IGNORE_CASE).matches(it["Active"]) }
+            .map { it["Name"] }.filter { it.isNotBlank() }.distinct().sortedBy { it.lowercase() }
 }
 
 object Choices {

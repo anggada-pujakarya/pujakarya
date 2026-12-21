@@ -26,6 +26,11 @@ references, ideas and daily trends. Everything lands in one Google Sheet and Goo
   "Your idea is good!" notification (checked about every 30 minutes and whenever the app opens).
 - **Trend tracker**: log what you spot each day, browse by date, and see the topics trending across the team this week.
 - **Sign-in**: Google account or employee ID + password (salted hashes, forced change of the starting password).
+- **Roles**: Super Admin, Admin, Employee and Client. Employees edit their own entries for 48 hours (ideas while still New);
+  admins edit any entry. Every edit is stamped with who and when.
+- **Clients**: one row per brand in the Clients tab; records carry a Client field; Super Admins share chosen ideas with
+  a client. Clients sign in with Google and see only their own brand (their web portal is coming).
+- **Calendar**: Indonesian holidays, Ramadan, paydays and twin-date sales for planning, shared or per client.
 - **English / Bahasa Indonesia** switch and six text sizes (Smallest to Largest).
 - **Phones, foldables and tablets**: one column on phones and the folded cover screen, a side rail and multi-column
   lists when unfolded (e.g. Galaxy Z Fold), comfortable reading width for forms.

@@ -33,6 +33,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.pujakarya.tracker.data.SheetRow
 import com.pujakarya.tracker.ui.components.GradientTitle
 import com.pujakarya.tracker.ui.t
 
@@ -85,6 +86,17 @@ fun LazyGridScope.fullItem(key: Any? = null, content: @Composable LazyGridItemSc
 @Composable
 fun Hint(text: String) {
     Text(t(text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/** "Edited by … on …" under a record someone changed after adding it. */
+@Composable
+fun EditedLine(row: SheetRow) {
+    if (row["Last Edited At"].isBlank()) return
+    Text(
+        t("Edited by {0} on {1}", row["Last Edited By"], row["Last Edited At"]),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 fun openUrl(context: Context, url: String) {
