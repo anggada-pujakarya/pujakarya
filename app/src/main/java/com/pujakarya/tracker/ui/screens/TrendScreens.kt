@@ -54,6 +54,8 @@ import com.pujakarya.tracker.ui.SharedPayload
 import com.pujakarya.tracker.ui.SubmitState
 import com.pujakarya.tracker.ui.TabData
 import com.pujakarya.tracker.ui.components.ChoiceChips
+import com.pujakarya.tracker.ui.components.ClientPicker
+import com.pujakarya.tracker.ui.components.EditAction
 import com.pujakarya.tracker.ui.components.DateField
 import com.pujakarya.tracker.ui.components.EmptyState
 import com.pujakarya.tracker.ui.components.ErrorBanner
@@ -94,6 +96,8 @@ fun TrendsScreen(
     inspiration: InspirationState = InspirationState(),
     onLoadInspiration: (Boolean) -> Unit = {},
     onSaveInspiration: (InspirationItem) -> Unit = {},
+    canEdit: (SheetRow) -> Boolean = { false },
+    onEdit: (String) -> Unit = {},
 ) {
     var mode by rememberSaveable { mutableStateOf("Team Finds") }
     var region by rememberSaveable { mutableStateOf("") }
@@ -177,6 +181,8 @@ fun TrendsScreen(
                     badge = tr["Momentum"].ifBlank { null },
                     icon = Icons.AutoMirrored.Outlined.TrendingUp,
                     links = listOf(tr["Link"]),
+                    badge2 = tr["Client"].ifBlank { null },
+                    footer = if (canEdit(tr)) ({ EditAction { onEdit(tr.id) } }) else null,
                     onClick = tr["Link"].takeIf { it.isNotBlank() }?.let { url -> { openUrl(context, url) } },
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp),
                 )
@@ -195,15 +201,25 @@ fun TrendsScreen(
 }
 
 @Composable
-fun TrendFormScreen(submit: SubmitState, shared: SharedPayload?, onBack: () -> Unit, onSubmit: (Map<String, Any?>) -> Unit) {
-    var date by rememberSaveable { mutableStateOf(Records.today()) }
-    var topic by rememberSaveable { mutableStateOf("") }
-    var platform by rememberSaveable { mutableStateOf("") }
-    var link by rememberSaveable { mutableStateOf("") }
-    var description by rememberSaveable { mutableStateOf("") }
-    var why by rememberSaveable { mutableStateOf("") }
-    var momentum by rememberSaveable { mutableStateOf("Rising") }
-    var tags by rememberSaveable { mutableStateOf("") }
+fun TrendFormScreen(
+    submit: SubmitState,
+    shared: SharedPayload?,
+    onBack: () -> Unit,
+    clients: List<String> = emptyList(),
+    /** The trend being edited, or null to log a new one. */
+    initial: SheetRow? = null,
+    onSubmit: (Map<String, Any?>) -> Unit,
+) {
+    val editing = initial != null
+    var date by rememberSaveable { mutableStateOf(initial?.get("Spotted Date")?.take(10)?.ifBlank { null } ?: Records.today()) }
+    var topic by rememberSaveable { mutableStateOf(initial?.get("Topic").orEmpty()) }
+    var platform by rememberSaveable { mutableStateOf(initial?.get("Platform").orEmpty()) }
+    var link by rememberSaveable { mutableStateOf(initial?.get("Link").orEmpty()) }
+    var description by rememberSaveable { mutableStateOf(initial?.get("Description").orEmpty()) }
+    var why by rememberSaveable { mutableStateOf(initial?.get("Why It Matters").orEmpty()) }
+    var momentum by rememberSaveable { mutableStateOf(initial?.get("Momentum")?.ifBlank { null } ?: "Rising") }
+    var tags by rememberSaveable { mutableStateOf(initial?.get("Tags").orEmpty()) }
+    var client by rememberSaveable { mutableStateOf(initial?.get("Client").orEmpty()) }
     var tried by rememberSaveable { mutableStateOf(false) }
     val valid = topic.isNotBlank() && platform.isNotBlank()
 
@@ -219,9 +235,10 @@ fun TrendFormScreen(submit: SubmitState, shared: SharedPayload?, onBack: () -> U
         }
     }
 
-    FormPage("Log a trend", onBack) {
+    FormPage(if (editing) "Edit trend" else "Log a trend", onBack) {
         Hint("Something blowing up on your feed today? A sound, format, meme, topic or challenge.")
         Spacer(Modifier.height(6.dp))
+        ClientPicker(clients, client) { client = it }
         DateField("Spotted On", date, { date = it })
         Field("Trend/Topic", topic, { topic = it }, isError = tried && topic.isBlank(), placeholder = "e.g. \"POV: anak kos\" audio")
         SectionLabel("Where")
@@ -235,14 +252,14 @@ fun TrendFormScreen(submit: SubmitState, shared: SharedPayload?, onBack: () -> U
         Spacer(Modifier.height(6.dp))
         Field("Tags", tags, { tags = it }, placeholder = "comma separated, e.g. audio, meme, ramadan")
         if (tried && !valid) Text(t("Add the trend and where you saw it."), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-        SubmitButton("Save trend", submit.busy, submit.progress) {
+        SubmitButton(if (editing) "Save changes" else "Save trend", submit.busy, submit.progress) {
             tried = true
             if (valid) onSubmit(
                 mapOf(
                     "Spotted Date" to date, "Topic" to topic.trim(), "Platform" to platform, "Link" to link.trim(),
                     "Description" to description.trim(), "Why It Matters" to why.trim(), "Momentum" to momentum,
                     "Tags" to tags.split(',').map { it.trim().removePrefix("#") }.filter { it.isNotBlank() }.joinToString(", "),
-                    "Title" to topic.trim(),
+                    "Title" to topic.trim(), "Client" to client,
                 ),
             )
         }

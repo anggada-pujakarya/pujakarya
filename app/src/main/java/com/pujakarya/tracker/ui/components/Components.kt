@@ -170,6 +170,25 @@ fun RecordCard(
     }
 }
 
+/**
+ * Which client a record is for. Shows nothing until the Sheet's Clients tab has an active client,
+ * so nothing changes for the team before clients are set up.
+ */
+@Composable
+fun ClientPicker(clients: List<String>, selected: String, onSelect: (String) -> Unit) {
+    val options = (clients + selected).filter { it.isNotBlank() }.distinct()
+    if (options.isEmpty()) return
+    SectionLabel("Client")
+    ChoiceChips(options, selected, onSelect, allowNone = true)
+    Spacer(Modifier.height(8.dp))
+}
+
+/** The small Edit action under a record the signed-in person may change. */
+@Composable
+fun EditAction(onEdit: () -> Unit) {
+    TextButton(onClick = onEdit) { Text(t("Edit")) }
+}
+
 /** A short, readable name for a link: the platform, "Drive file", or the site's address. */
 fun linkLabel(url: String): String {
     val host = runCatching { java.net.URI(url.trim()).host.orEmpty() }.getOrDefault("").lowercase().removePrefix("www.").removePrefix("m.")

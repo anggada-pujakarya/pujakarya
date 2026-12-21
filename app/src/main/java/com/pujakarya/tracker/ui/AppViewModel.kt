@@ -169,9 +169,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val saved = app.settings.userJson?.let { runCatching { User.from(JSONObject(it)) }.getOrNull() }
         if (saved != null && app.settings.sessionToken != null) {
             _auth.value = AuthState.SignedIn(saved)
-            refreshAll()
             refreshMe()
-            loadTopics()
+            if (saved.role != "Client") {
+                refreshAll()
+                loadTopics()
+            }
         }
         autoCheckForUpdate()
     }
@@ -232,6 +234,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         app.settings.userJson = s.user.toJson()
         _quota.value = s.quota
         _auth.value = AuthState.SignedIn(s.user)
+        if (s.user.role == "Client") {
+            // Clients get their view on the web; the team app has nothing for them to load.
+            QuotaReminder.cancel(app)
+            ApprovalCheck.cancel(app)
+            return
+        }
         if (s.user.quotaExempt) QuotaReminder.cancel(app) else QuotaReminder.schedule(app)
         ApprovalCheck.schedule(app)
         refreshAll()
@@ -417,6 +425,39 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             _submit.value = SubmitState()
             if (e !is SessionExpiredException) toast(e.message ?: "Could not save")
         }
+    }
+
+    /** Saves changes to an existing record. The backend decides whether this person may edit it. */
+    fun saveEdit(tab: RecordTab, id: String, values: Map<String, Any?>, onDone: () -> Unit) = viewModelScope.launch {
+        if (_submit.value.busy) return@launch
+        _submit.value = SubmitState(busy = true, progress = "Saving…")
+        guarded { backend.update(tab, id, values) }
+            .onSuccess { changed ->
+                _submit.value = SubmitState()
+                toast(if (changed == 0) "Nothing changed." else "Changes saved.")
+                refresh(tab)
+                onDone()
+            }
+            .onFailure { e ->
+                _submit.value = SubmitState()
+                if (e !is SessionExpiredException) toast(e.message ?: "Could not save")
+            }
+    }
+
+    /** Super Admin: show ideas to their client in the client view, or take them back. */
+    fun shareIdeas(ids: List<String>, shared: Boolean) = viewModelScope.launch {
+        if (ids.isEmpty() || _submit.value.busy) return@launch
+        _submit.value = SubmitState(busy = true, progress = "Saving…")
+        guarded { backend.shareIdeas(ids, shared) }
+            .onSuccess {
+                _submit.value = SubmitState()
+                toast(if (shared) "Shared with the client." else "No longer shared.")
+                refresh(RecordTab.IDEAS)
+            }
+            .onFailure { e ->
+                _submit.value = SubmitState()
+                if (e !is SessionExpiredException) toast(e.message ?: "Could not save")
+            }
     }
 
     fun loadTeam(date: String? = null) = viewModelScope.launch {

@@ -63,6 +63,8 @@ import com.pujakarya.tracker.data.Quota
 import com.pujakarya.tracker.ui.SubmitState
 import com.pujakarya.tracker.ui.TabData
 import com.pujakarya.tracker.ui.components.ChoiceChips
+import com.pujakarya.tracker.ui.components.ClientPicker
+import com.pujakarya.tracker.ui.components.EditAction
 import com.pujakarya.tracker.ui.components.DateField
 import com.pujakarya.tracker.ui.components.EmptyState
 import com.pujakarya.tracker.ui.components.ErrorBanner
@@ -282,6 +284,9 @@ fun IdeaDetailScreen(
     onOpenContent: (String) -> Unit,
     onLogContent: () -> Unit,
     onSetStatus: (String, String) -> Unit,
+    canEdit: (SheetRow) -> Boolean = { false },
+    onEdit: () -> Unit = {},
+    onShare: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     val row = ideas.rows.firstOrNull { it.id == id }
@@ -303,6 +308,9 @@ fun IdeaDetailScreen(
             Hint(t("{0} by {1} on {2}", t(st), row["Status Updated By"], row["Status Updated At"]))
         }
         if (row["Status Note"].isNotBlank()) Text(t("Note: {0}", row["Status Note"]), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+        EditedLine(row)
+        if (canEdit(row)) EditAction(onEdit)
+        IdeaClientSection(row, canShare = role == "Super Admin", busy = submit.busy, onShare = onShare)
         Spacer(Modifier.height(10.dp))
         Text(row["Description"], style = MaterialTheme.typography.bodyLarge)
         listOf("Topics", "Platforms", "Target Audience", "Event Date", "Location", "Estimated Budget").forEach { k ->
@@ -350,30 +358,56 @@ fun IdeaDetailScreen(
     }
 }
 
+/** Who the idea is for, and (for Super Admins) whether that client can see it in their client view. */
+@Composable
+private fun IdeaClientSection(row: SheetRow, canShare: Boolean, busy: Boolean, onShare: (Boolean) -> Unit) {
+    val client = row["Client"]
+    val shared = Regex("^(true|yes|y|1)$", RegexOption.IGNORE_CASE).matches(row["Shared With Client"])
+    if (client.isBlank()) {
+        if (canShare) Hint("Pick a client (Edit) to share this idea.")
+        return
+    }
+    Text(t("Client: {0}", client), style = MaterialTheme.typography.bodyMedium)
+    if (shared) Hint(t("Shared with {0} on {1}", client, row["Shared At"]))
+    if (canShare) {
+        OutlinedButton(onClick = { onShare(!shared) }, enabled = !busy, modifier = Modifier.padding(top = 4.dp)) {
+            Text(if (shared) t("Stop sharing with {0}", client) else t("Share with {0}", client))
+        }
+    }
+}
+
 @Composable
 fun IdeaFormScreen(
     submit: SubmitState,
     topicOptions: List<String>,
     onBack: () -> Unit,
+    clients: List<String> = emptyList(),
+    /** The idea being edited, or null to pitch a new one. Attachments can't be changed when editing. */
+    initial: SheetRow? = null,
     onSubmit: (Map<String, Any?>, List<Uri>) -> Unit,
 ) {
-    var category by rememberSaveable { mutableStateOf("") }
-    var title by rememberSaveable { mutableStateOf("") }
-    var description by rememberSaveable { mutableStateOf("") }
-    var topics by rememberSaveable { mutableStateOf(setOf<String>()) }
-    var otherTopics by rememberSaveable { mutableStateOf("") }
+    val editing = initial != null
+    val initialTopics = remember(initial) { initial?.get("Topics")?.split(',')?.map { it.trim() }?.filter { it.isNotBlank() }.orEmpty() }
+    val ownTopics = initialTopics.filter { it !in topicOptions }
+    var category by rememberSaveable { mutableStateOf(initial?.get("Category").orEmpty()) }
+    var title by rememberSaveable { mutableStateOf(initial?.get("Title").orEmpty()) }
+    var description by rememberSaveable { mutableStateOf(initial?.get("Description").orEmpty()) }
+    var topics by rememberSaveable { mutableStateOf(initialTopics.filter { it in topicOptions }.toSet() + if (ownTopics.isNotEmpty()) setOf("Others") else emptySet()) }
+    var otherTopics by rememberSaveable { mutableStateOf(ownTopics.filter { it != "Others" }.joinToString(", ")) }
     var media by remember { mutableStateOf(listOf<Uri>()) }
-    var platforms by rememberSaveable { mutableStateOf(setOf<String>()) }
-    var audience by rememberSaveable { mutableStateOf("") }
-    var refs by rememberSaveable { mutableStateOf("") }
-    var eventDate by rememberSaveable { mutableStateOf("") }
-    var location by rememberSaveable { mutableStateOf("") }
-    var budget by rememberSaveable { mutableStateOf("") }
+    var platforms by rememberSaveable { mutableStateOf(initial?.get("Platforms")?.split(',')?.map { it.trim() }?.filter { it.isNotBlank() }?.toSet().orEmpty()) }
+    var audience by rememberSaveable { mutableStateOf(initial?.get("Target Audience").orEmpty()) }
+    var refs by rememberSaveable { mutableStateOf(initial?.get("Reference Links").orEmpty()) }
+    var eventDate by rememberSaveable { mutableStateOf(initial?.get("Event Date")?.take(10).orEmpty()) }
+    var location by rememberSaveable { mutableStateOf(initial?.get("Location").orEmpty()) }
+    var budget by rememberSaveable { mutableStateOf(initial?.number("Estimated Budget")?.toString().orEmpty()) }
+    var client by rememberSaveable { mutableStateOf(initial?.get("Client").orEmpty()) }
     var tried by rememberSaveable { mutableStateOf(false) }
     val valid = category.isNotBlank() && title.isNotBlank() && description.isNotBlank()
     val isEventLike = category == "Offline event" || category == "Program"
 
-    FormPage("Pitch an idea", onBack) {
+    FormPage(if (editing) "Edit idea" else "Pitch an idea", onBack) {
+        ClientPicker(clients, client) { client = it }
         SectionLabel("What kind of idea?")
         ChoiceChips(Choices.ideaCategories, category, { category = it })
         Spacer(Modifier.height(8.dp))
@@ -394,7 +428,8 @@ fun IdeaFormScreen(
         Field("Target Audience", audience, { audience = it }, placeholder = "Optional")
         SectionLabel("References")
         Field("Reference Links", refs, { refs = it }, singleLine = false, minLines = 2, placeholder = "One link per line, optional", keyboard = KeyboardType.Uri)
-        MediaPicker(media, { media = it }, kind = "Both", enabled = true, maxBytes = IDEA_MAX_BYTES)
+        if (editing) Hint("Attachments stay as they are.")
+        else MediaPicker(media, { media = it }, kind = "Both", enabled = true, maxBytes = IDEA_MAX_BYTES)
         if (isEventLike) {
             SectionLabel(if (category == "Program") "Program details" else "Event details")
             DateField(if (category == "Program") "Target start date" else "Proposed date", eventDate, { eventDate = it })
@@ -402,7 +437,7 @@ fun IdeaFormScreen(
             Field("Estimated Budget (IDR)", budget, { budget = it.filter { c -> c.isDigit() } }, keyboard = KeyboardType.Number)
         }
         if (tried && !valid) Text(t("Pick a kind of idea and add a title and description."), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-        SubmitButton(if (media.isEmpty()) "Submit idea" else "Upload & submit idea", submit.busy, submit.progress) {
+        SubmitButton(if (editing) "Save changes" else if (media.isEmpty()) "Submit idea" else "Upload & submit idea", submit.busy, submit.progress) {
             tried = true
             val topicList = (topics - "Others") + otherTopics.split(',').map { it.trim() }.filter { it.isNotBlank() } +
                 (if ("Others" in topics && otherTopics.isBlank()) listOf("Others") else emptyList())
@@ -412,9 +447,9 @@ fun IdeaFormScreen(
                     "Topics" to topicList.joinToString(", "),
                     "Platforms" to platforms.joinToString(", "), "Target Audience" to audience.trim(),
                     "Reference Links" to refs.trim(), "Event Date" to eventDate, "Location" to location.trim(),
-                    "Estimated Budget" to budget.toLongOrNull(), "Status" to "New",
+                    "Estimated Budget" to (budget.toLongOrNull() ?: if (editing) "" else null), "Client" to client,
                 ),
-                media,
+                if (editing) emptyList() else media,
             )
         }
     }

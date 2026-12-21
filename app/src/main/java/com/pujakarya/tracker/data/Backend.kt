@@ -35,12 +35,17 @@ data class User(
     val weeklyIdeaQuota: Int,
     /** Drive file ID of the profile photo, or blank. */
     val photo: String = "",
+    /** For a Client-role person: the brand they belong to. */
+    val client: String = "",
+    /** How long an employee can edit their own entries. */
+    val editWindowHours: Int = 48,
 ) {
     fun toJson(): String = JSONObject()
         .put("key", key).put("employeeId", employeeId).put("name", name).put("email", email).put("role", role)
         .put("isAdmin", isAdmin).put("quotaExempt", quotaExempt).put("hasPassword", hasPassword)
         .put("mustChangePassword", mustChangePassword)
-        .put("dailyIdeaQuota", dailyIdeaQuota).put("weeklyIdeaQuota", weeklyIdeaQuota).put("photo", photo).toString()
+        .put("dailyIdeaQuota", dailyIdeaQuota).put("weeklyIdeaQuota", weeklyIdeaQuota).put("photo", photo)
+        .put("client", client).put("editWindowHours", editWindowHours).toString()
 
     companion object {
         fun from(o: JSONObject) = User(
@@ -56,6 +61,8 @@ data class User(
             dailyIdeaQuota = o.optInt("dailyIdeaQuota", 5),
             weeklyIdeaQuota = o.optInt("weeklyIdeaQuota", 35),
             photo = o.optString("photo"),
+            client = o.optString("client"),
+            editWindowHours = o.optInt("editWindowHours", 48),
         )
     }
 }
@@ -162,19 +169,29 @@ class Backend(private val settings: SettingsStore, private val resolver: Content
         }
     }
 
-    /** Appends a record; the backend fills in ID, date and who submitted it. Returns the new ID and, for ideas, today's quota. */
-    suspend fun append(tab: RecordTab, values: Map<String, Any?>): Pair<String, Quota?> {
-        val v = JSONObject()
+    private fun valuesJson(values: Map<String, Any?>) = JSONObject().apply {
         values.forEach { (k, x) ->
             when (x) {
                 null -> {}
-                is Number, is Boolean -> v.put(k, x)
-                else -> v.put(k, x.toString())
+                is Number, is Boolean -> put(k, x)
+                else -> put(k, x.toString())
             }
         }
-        val o = call("append", JSONObject().put("tab", tab.title).put("values", v))
+    }
+
+    /** Appends a record; the backend fills in ID, date and who submitted it. Returns the new ID and, for ideas, today's quota. */
+    suspend fun append(tab: RecordTab, values: Map<String, Any?>): Pair<String, Quota?> {
+        val o = call("append", JSONObject().put("tab", tab.title).put("values", valuesJson(values)))
         return o.getString("id") to Quota.from(o.optJSONObject("quota"))
     }
+
+    /** Changes the columns sent on the record with [id]; the backend checks who may. Returns how many cells changed. */
+    suspend fun update(tab: RecordTab, id: String, values: Map<String, Any?>): Int =
+        call("update", JSONObject().put("tab", tab.title).put("id", id).put("values", valuesJson(values))).optInt("changed")
+
+    /** Super Admin only: shows ideas to their client in the client view, or takes them back. */
+    suspend fun shareIdeas(ids: List<String>, shared: Boolean): Int =
+        call("shareIdeas", JSONObject().put("ids", JSONArray(ids)).put("shared", shared)).optInt("updated")
 
     suspend fun teamQuota(date: String? = null): TeamQuota {
         val o = call("teamQuota", JSONObject().apply { if (date != null) put("date", date) })

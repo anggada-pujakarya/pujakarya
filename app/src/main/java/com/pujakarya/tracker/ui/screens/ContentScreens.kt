@@ -71,7 +71,9 @@ import com.pujakarya.tracker.data.SheetRow
 import com.pujakarya.tracker.ui.SubmitState
 import com.pujakarya.tracker.ui.TabData
 import com.pujakarya.tracker.ui.components.ChoiceChips
+import com.pujakarya.tracker.ui.components.ClientPicker
 import com.pujakarya.tracker.ui.components.DateField
+import com.pujakarya.tracker.ui.components.EditAction
 import com.pujakarya.tracker.ui.components.EmptyState
 import com.pujakarya.tracker.ui.components.ErrorBanner
 import com.pujakarya.tracker.ui.components.Field
@@ -158,6 +160,9 @@ fun ContentDetailScreen(
     onAddPerformance: () -> Unit,
     onOpenIdea: (String) -> Unit = {},
     ideaTitle: (String) -> String = { it },
+    canEdit: (SheetRow) -> Boolean = { false },
+    onEdit: () -> Unit = {},
+    onEditPerformance: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     val row = content.rows.firstOrNull { it.id == id }
@@ -173,6 +178,7 @@ fun ContentDetailScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (row["Idea ID"].isNotBlank()) TextButton(onClick = { onOpenIdea(row["Idea ID"]) }) { Text(t("Idea: {0}", ideaTitle(row["Idea ID"]))) }
+        if (row["Client"].isNotBlank()) Text(t("Client: {0}", row["Client"]), style = MaterialTheme.typography.bodyMedium)
         if (row["Program / Campaign"].isNotBlank()) Text(t("Program: {0}", row["Program / Campaign"]), style = MaterialTheme.typography.bodyMedium)
         if (row["Notes"].isNotBlank()) {
             Spacer(Modifier.height(8.dp))
@@ -180,6 +186,8 @@ fun ContentDetailScreen(
         }
         Spacer(Modifier.height(6.dp))
         Text(t("Logged by {0} on {1}", row.by, row["Submitted At"]), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        EditedLine(row)
+        if (canEdit(row)) EditAction(onEdit)
         Row(Modifier.padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (row["URL"].isNotBlank()) {
                 OutlinedButton(onClick = { openUrl(context, row["URL"]) }) {
@@ -211,6 +219,8 @@ fun ContentDetailScreen(
                     if (p["Watch Time"].isNotBlank()) Text(t("Watch time: {0}", p["Watch Time"]), style = MaterialTheme.typography.bodySmall)
                     if (p["Notes"].isNotBlank()) Text(p["Notes"], style = MaterialTheme.typography.bodySmall)
                     Text(t("by {0}", p.by), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    EditedLine(p)
+                    if (canEdit(p)) EditAction { onEditPerformance(p.id) }
                 }
             }
         }
@@ -224,29 +234,42 @@ fun ContentFormScreen(
     ideas: TabData,
     initialIdeaId: String,
     onBack: () -> Unit,
+    clients: List<String> = emptyList(),
+    /** The record being edited, or null to log a new one. */
+    initial: SheetRow? = null,
     onSubmit: (Map<String, Any?>) -> Unit,
 ) {
-    var ideaId by rememberSaveable { mutableStateOf(initialIdeaId) }
+    val editing = initial != null
+    var ideaId by rememberSaveable { mutableStateOf(initial?.get("Idea ID") ?: initialIdeaId) }
     var pickIdea by remember { mutableStateOf(false) }
-    var title by rememberSaveable { mutableStateOf("") }
-    var platform by rememberSaveable { mutableStateOf("") }
-    var format by rememberSaveable { mutableStateOf("") }
-    var date by rememberSaveable { mutableStateOf(Records.today()) }
-    var url by rememberSaveable { mutableStateOf("") }
-    var campaign by rememberSaveable { mutableStateOf("") }
-    var notes by rememberSaveable { mutableStateOf("") }
+    var title by rememberSaveable { mutableStateOf(initial?.get("Title").orEmpty()) }
+    var platform by rememberSaveable { mutableStateOf(initial?.get("Platform").orEmpty()) }
+    var format by rememberSaveable { mutableStateOf(initial?.get("Format").orEmpty()) }
+    var date by rememberSaveable { mutableStateOf(initial?.get("Published Date")?.take(10)?.ifBlank { null } ?: Records.today()) }
+    var url by rememberSaveable { mutableStateOf(initial?.get("URL").orEmpty()) }
+    var campaign by rememberSaveable { mutableStateOf(initial?.get("Program / Campaign").orEmpty()) }
+    var notes by rememberSaveable { mutableStateOf(initial?.get("Notes").orEmpty()) }
+    var client by rememberSaveable { mutableStateOf(initial?.get("Client").orEmpty()) }
     var tried by rememberSaveable { mutableStateOf(false) }
     val valid = title.isNotBlank() && platform.isNotBlank() && format.isNotBlank()
 
     val idea = ideas.rows.firstOrNull { it.id == ideaId }
-    LaunchedEffect(idea) { if (idea != null && title.isBlank()) title = idea["Title"] }
-    FormPage("Log content", onBack) {
+    LaunchedEffect(idea) {
+        if (idea != null && title.isBlank()) title = idea["Title"]
+        if (idea != null && client.isBlank()) client = idea["Client"]
+    }
+    FormPage(if (editing) "Edit content" else "Log content", onBack) {
         Hint("Record a piece that has been published on one of our channels.")
-        SectionLabel("From idea")
-        OutlinedButton(onClick = { pickIdea = true }, modifier = Modifier.fillMaxWidth()) {
-            Text(idea?.let { t("Idea: {0}", it["Title"]) } ?: t("Link to an idea (optional)"), maxLines = 1)
+        if (!editing) {
+            SectionLabel("From idea")
+            OutlinedButton(onClick = { pickIdea = true }, modifier = Modifier.fillMaxWidth()) {
+                Text(idea?.let { t("Idea: {0}", it["Title"]) } ?: t("Link to an idea (optional)"), maxLines = 1)
+            }
+            if (pickIdea) IdeaPickerDialog(ideas, onDismiss = { pickIdea = false }) { ideaId = it; pickIdea = false }
+        } else if (idea != null) {
+            Text(t("Idea: {0}", idea["Title"]), style = MaterialTheme.typography.bodyMedium)
         }
-        if (pickIdea) IdeaPickerDialog(ideas, onDismiss = { pickIdea = false }) { ideaId = it; pickIdea = false }
+        ClientPicker(clients, client) { client = it }
         Field("Title", title, { title = it }, isError = tried && title.isBlank())
         SectionLabel("Platform")
         ChoiceChips(Choices.platforms, platform, { platform = it })
@@ -258,13 +281,13 @@ fun ContentFormScreen(
         Field("Program/Campaign", campaign, { campaign = it }, placeholder = "Optional")
         Field("Notes", notes, { notes = it }, singleLine = false, minLines = 3)
         if (tried && !valid) Text(t("Add a title, platform and format."), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-        SubmitButton("Save record", submit.busy, submit.progress) {
+        SubmitButton(if (editing) "Save changes" else "Save record", submit.busy, submit.progress) {
             tried = true
             if (valid) onSubmit(
                 mapOf(
                     "Title" to title.trim(), "Platform" to platform, "Format" to format, "Published Date" to date,
-                    "URL" to url.trim(), "Program / Campaign" to campaign.trim(), "Notes" to notes.trim(), "Idea ID" to ideaId,
-                ),
+                    "URL" to url.trim(), "Program / Campaign" to campaign.trim(), "Notes" to notes.trim(), "Client" to client,
+                ) + if (editing) emptyMap() else mapOf("Idea ID" to ideaId),
             )
         }
     }
@@ -304,14 +327,17 @@ fun PerformanceFormScreen(
     content: TabData,
     submit: SubmitState,
     onBack: () -> Unit,
+    /** The metrics entry being edited, or null to add a new one. */
+    initial: SheetRow? = null,
     onSubmit: (Map<String, Any?>) -> Unit,
 ) {
+    val editing = initial != null
     val row = content.rows.firstOrNull { it.id == contentId }
-    var date by rememberSaveable { mutableStateOf(Records.today()) }
+    var date by rememberSaveable { mutableStateOf(initial?.get("Metric Date")?.take(10)?.ifBlank { null } ?: Records.today()) }
     val fields = listOf("Views", "Reach", "Likes", "Comments", "Shares", "Saves")
-    val values = fields.associateWith { rememberSaveable(it) { mutableStateOf("") } }
-    var watch by rememberSaveable { mutableStateOf("") }
-    var notes by rememberSaveable { mutableStateOf("") }
+    val values = fields.associateWith { rememberSaveable(it) { mutableStateOf(initial?.number(it)?.toString().orEmpty()) } }
+    var watch by rememberSaveable { mutableStateOf(initial?.get("Watch Time").orEmpty()) }
+    var notes by rememberSaveable { mutableStateOf(initial?.get("Notes").orEmpty()) }
     var reading by remember { mutableStateOf(false) }
     var readResult by rememberSaveable { mutableStateOf<String?>(null) }
     val context = LocalContext.current
@@ -334,7 +360,7 @@ fun PerformanceFormScreen(
         }
     }
 
-    FormPage("Update metrics", onBack) {
+    FormPage(if (editing) "Edit metrics" else "Update metrics", onBack) {
         Text(row?.get("Title") ?: contentId, style = MaterialTheme.typography.titleLarge)
         Hint("Copy the numbers from the platform's insights. Each update is kept as history, so you can log the same post again next week.")
         Spacer(Modifier.height(8.dp))
@@ -361,12 +387,16 @@ fun PerformanceFormScreen(
         }
         Field("Watch Time/Avg. View Duration", watch, { watch = it }, placeholder = "e.g. 1,240 h or 0:38 avg")
         Field("Notes", notes, { notes = it }, singleLine = false, minLines = 2)
-        SubmitButton("Save metrics", submit.busy, submit.progress, enabled = values.values.any { it.value.isNotBlank() }) {
+        SubmitButton(if (editing) "Save changes" else "Save metrics", submit.busy, submit.progress, enabled = values.values.any { it.value.isNotBlank() }) {
             val m = mutableMapOf<String, Any?>(
-                "Content ID" to contentId, "Content Title" to (row?.get("Title") ?: ""),
                 "Metric Date" to date, "Watch Time" to watch.trim(), "Notes" to notes.trim(),
             )
-            fields.forEach { k -> m[k] = values.getValue(k).value.toLongOrNull() }
+            if (!editing) {
+                m["Content ID"] = contentId
+                m["Content Title"] = row?.get("Title") ?: ""
+            }
+            // A box emptied while editing clears the number in the Sheet too.
+            fields.forEach { k -> m[k] = values.getValue(k).value.toLongOrNull() ?: if (editing) "" else null }
             onSubmit(m)
         }
     }

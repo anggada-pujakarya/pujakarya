@@ -224,6 +224,26 @@ object I18n {
         "Version {0} is here" to "Versi {0} telah hadir", "You have {0}." to "Versi Anda {0}.", "Downloading… {0}%" to "Mengunduh… {0}%",
         "If Android asks, allow PUJAKARYA to install apps, then tap Install again." to "Jika Android meminta, izinkan PUJAKARYA memasang aplikasi, lalu ketuk Pasang lagi.",
         "Download" to "Unduh", "Install" to "Pasang", "Skip this version" to "Lewati versi ini",
+
+        // Clients and editing
+        "Client" to "Klien", "Client: {0}" to "Klien: {0}", "Edit" to "Ubah", "Save changes" to "Simpan perubahan",
+        "Changes saved." to "Perubahan tersimpan.", "Nothing changed." to "Tidak ada yang berubah.",
+        "Edited by {0} on {1}" to "Diubah oleh {0} pada {1}",
+        "Edit content" to "Ubah konten", "Edit metrics" to "Ubah metrik", "Edit idea" to "Ubah ide",
+        "Edit reference" to "Ubah referensi", "Edit trend" to "Ubah tren",
+        "Attachments stay as they are." to "Lampiran tetap seperti semula.",
+        "Uploaded files stay as they are." to "File yang sudah diunggah tetap seperti semula.",
+        "Share with {0}" to "Bagikan ke {0}", "Stop sharing with {0}" to "Berhenti berbagi ke {0}",
+        "Shared with {0} on {1}" to "Dibagikan ke {0} pada {1}", "Shared with the client." to "Sudah dibagikan ke klien.",
+        "No longer shared." to "Tidak dibagikan lagi.",
+        "Pick a client (Edit) to share this idea." to "Pilih klien (Ubah) supaya ide ini bisa dibagikan.",
+        "Hi, {0}!" to "Halo, {0}!",
+        "Your PUJAKARYA client view for {0} is on its way to the web. We'll send you the link soon." to
+            "Tampilan klien PUJAKARYA untuk {0} sedang disiapkan di web. Tautannya segera kami kirim.",
+        "Your client view is on its way to the web. We'll send you the link soon." to
+            "Tampilan klien Anda sedang disiapkan di web. Tautannya segera kami kirim.",
+        "This app is where the PUJAKARYA team works, so there's nothing to manage here." to
+            "Aplikasi ini tempat tim PUJAKARYA bekerja, jadi tidak ada yang perlu Anda atur di sini.",
     )
 }
 

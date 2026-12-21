@@ -219,3 +219,31 @@ fun TeamScreen(team: TeamState, onBack: () -> Unit, onLoad: (String) -> Unit) {
     }
 }
 
+
+/**
+ * What a client sees after signing in to the team app. Their view of PUJAKARYA (published content, results,
+ * shared ideas and the calendar for their brand) comes as a web portal; the app's records are for the team.
+ */
+@Composable
+fun ClientWelcomeScreen(user: User, onSignOut: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().padding(28.dp),
+        verticalArrangement = Arrangement.Center,
+    ) {
+        GradientTitle(t("Hi, {0}!", user.name))
+        Spacer(Modifier.height(10.dp))
+        Text(
+            if (user.client.isBlank()) t("Your client view is on its way to the web. We'll send you the link soon.")
+            else t("Your PUJAKARYA client view for {0} is on its way to the web. We'll send you the link soon.", user.client),
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            t("This app is where the PUJAKARYA team works, so there's nothing to manage here."),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(20.dp))
+        TextButton(onClick = onSignOut) { Text(t("Sign out")) }
+    }
+}

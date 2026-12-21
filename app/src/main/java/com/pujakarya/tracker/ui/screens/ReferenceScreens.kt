@@ -51,6 +51,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.pujakarya.tracker.data.Choices
+import com.pujakarya.tracker.data.SheetRow
+import com.pujakarya.tracker.ui.components.ClientPicker
+import com.pujakarya.tracker.ui.components.EditAction
 import com.pujakarya.tracker.ui.SharedPayload
 import com.pujakarya.tracker.ui.SubmitState
 import com.pujakarya.tracker.ui.TabData
@@ -65,7 +68,13 @@ import com.pujakarya.tracker.ui.components.SectionLabel
 import com.pujakarya.tracker.ui.components.SubmitButton
 
 @Composable
-fun ReferencesScreen(refs: TabData, onRefresh: () -> Unit, onNew: () -> Unit) {
+fun ReferencesScreen(
+    refs: TabData,
+    onRefresh: () -> Unit,
+    onNew: () -> Unit,
+    canEdit: (SheetRow) -> Boolean = { false },
+    onEdit: (String) -> Unit = {},
+) {
     val context = LocalContext.current
     var type by rememberSaveable { mutableStateOf("") }
     val rows = refs.rows.filter { type.isBlank() || it["Type"] == type }
@@ -94,6 +103,8 @@ fun ReferencesScreen(refs: TabData, onRefresh: () -> Unit, onNew: () -> Unit) {
                     badge = if (files.isNotEmpty()) t(if (files.size > 1) "{0} files" else "{0} file", files.size) else null,
                     icon = when (row["Type"]) { "Image" -> Icons.Outlined.Image; "Video" -> Icons.Outlined.Videocam; else -> Icons.Outlined.Link },
                     links = listOf(row["Link"]) + files,
+                    badge2 = row["Client"].ifBlank { null },
+                    footer = if (canEdit(row)) ({ EditAction { onEdit(row.id) } }) else null,
                     onClick = if (link.isNotBlank()) ({ openUrl(context, link) }) else null,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp),
                 )
@@ -115,15 +126,21 @@ fun ReferenceFormScreen(
     submit: SubmitState,
     shared: SharedPayload?,
     onBack: () -> Unit,
+    clients: List<String> = emptyList(),
+    /** The reference being edited, or null to share a new one. Uploaded files can't be changed when editing. */
+    initial: SheetRow? = null,
     onSubmit: (Map<String, Any?>, List<Uri>) -> Unit,
 ) {
     val context = LocalContext.current
-    var type by rememberSaveable { mutableStateOf("Link") }
-    var title by rememberSaveable { mutableStateOf("") }
-    var link by rememberSaveable { mutableStateOf("") }
-    var category by rememberSaveable { mutableStateOf("") }
-    var tags by rememberSaveable { mutableStateOf("") }
-    var notes by rememberSaveable { mutableStateOf("") }
+    val editing = initial != null
+    val hasFiles = initial?.get("Drive Files")?.isNotBlank() == true
+    var type by rememberSaveable { mutableStateOf(initial?.get("Type")?.ifBlank { null } ?: "Link") }
+    var title by rememberSaveable { mutableStateOf(initial?.get("Title").orEmpty()) }
+    var link by rememberSaveable { mutableStateOf(initial?.get("Link").orEmpty()) }
+    var category by rememberSaveable { mutableStateOf(initial?.get("Category").orEmpty()) }
+    var tags by rememberSaveable { mutableStateOf(initial?.get("Tags").orEmpty()) }
+    var notes by rememberSaveable { mutableStateOf(initial?.get("Notes").orEmpty()) }
+    var client by rememberSaveable { mutableStateOf(initial?.get("Client").orEmpty()) }
     var media by remember { mutableStateOf(listOf<Uri>()) }
     var tried by rememberSaveable { mutableStateOf(false) }
 
@@ -140,15 +157,22 @@ fun ReferenceFormScreen(
     }
 
     val needsMedia = type != "Link"
-    val valid = if (needsMedia) media.isNotEmpty() || link.isNotBlank() else link.isNotBlank()
+    val valid = when {
+        editing -> link.isNotBlank() || hasFiles
+        needsMedia -> media.isNotEmpty() || link.isNotBlank()
+        else -> link.isNotBlank()
+    }
 
-    FormPage("Share a reference", onBack) {
+    FormPage(if (editing) "Edit reference" else "Share a reference", onBack) {
+        ClientPicker(clients, client) { client = it }
         SectionLabel("Type")
         ChoiceChips(Choices.referenceTypes, type, { type = it })
         Spacer(Modifier.height(8.dp))
-        Field("Link", link, { link = it }, keyboard = KeyboardType.Uri, placeholder = "https://", isError = tried && !needsMedia && link.isBlank(),
+        Field("Link", link, { link = it }, keyboard = KeyboardType.Uri, placeholder = "https://", isError = tried && !valid && !needsMedia,
             supporting = if (needsMedia) "Optional when you upload files" else null)
-        if (needsMedia) {
+        if (editing) {
+            if (hasFiles) Hint("Uploaded files stay as they are.")
+        } else if (needsMedia) {
             SectionLabel("Files")
             MediaPicker(media, { media = it }, kind = type, enabled = true)
         }
@@ -159,15 +183,15 @@ fun ReferenceFormScreen(
         Field("Tags", tags, { tags = it }, placeholder = "comma separated, e.g. ramadan, b-roll, hook")
         Field("What makes it interesting?", notes, { notes = it }, singleLine = false, minLines = 3)
         if (tried && !valid) Text(if (needsMedia) "Choose at least one file or add a link." else "Add the link.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-        SubmitButton(if (media.isNotEmpty() && needsMedia) "Upload & save" else "Save reference", submit.busy, submit.progress) {
+        SubmitButton(if (editing) "Save changes" else if (media.isNotEmpty() && needsMedia) "Upload & save" else "Save reference", submit.busy, submit.progress) {
             tried = true
             if (valid) onSubmit(
                 mapOf(
                     "Type" to type, "Title" to title.trim(), "Link" to link.trim(), "Category" to category,
                     "Tags" to tags.split(',').map { it.trim().removePrefix("#") }.filter { it.isNotBlank() }.joinToString(", "),
-                    "Notes" to notes.trim(),
+                    "Notes" to notes.trim(), "Client" to client,
                 ),
-                if (needsMedia) media else emptyList(),
+                if (needsMedia && !editing) media else emptyList(),
             )
         }
     }
