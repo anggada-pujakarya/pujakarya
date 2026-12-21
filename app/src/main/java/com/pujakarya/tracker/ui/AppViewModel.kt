@@ -11,6 +11,8 @@ import com.pujakarya.tracker.data.Choices
 import com.pujakarya.tracker.data.NeedsSignInException
 import com.pujakarya.tracker.data.Quota
 import com.pujakarya.tracker.data.RecordTab
+import com.pujakarya.tracker.data.ClaudePack
+import com.pujakarya.tracker.data.LinkPreview
 import com.pujakarya.tracker.data.Session
 import com.pujakarya.tracker.data.SessionExpiredException
 import com.pujakarya.tracker.data.SheetRow
@@ -62,7 +64,7 @@ data class SubmitState(val busy: Boolean = false, val progress: String? = null)
 data class TeamState(val loading: Boolean = false, val data: TeamQuota? = null, val error: String? = null)
 
 /** Something shared into the app from another app (a link, images or videos). */
-data class SharedPayload(val text: String?, val uris: List<Uri>, val title: String? = null)
+data class SharedPayload(val text: String?, val uris: List<Uri>, val title: String? = null, val client: String = "")
 
 data class InspirationState(val feed: InspirationFeed? = null, val loading: Boolean = false, val error: String? = null)
 
@@ -444,21 +446,34 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             }
     }
 
-    /** Super Admin: show ideas to their client in the client view, or take them back. */
-    fun shareIdeas(ids: List<String>, shared: Boolean) = viewModelScope.launch {
+    /** Super Admin: show ideas or insights to their client in the client view, or take them back. */
+    fun share(tab: RecordTab, ids: List<String>, shared: Boolean) = viewModelScope.launch {
         if (ids.isEmpty() || _submit.value.busy) return@launch
         _submit.value = SubmitState(busy = true, progress = "Saving…")
-        guarded { backend.shareIdeas(ids, shared) }
+        guarded { backend.share(tab, ids, shared) }
             .onSuccess {
                 _submit.value = SubmitState()
                 toast(if (shared) "Shared with the client." else "No longer shared.")
-                refresh(RecordTab.IDEAS)
+                refresh(tab)
             }
             .onFailure { e ->
                 _submit.value = SubmitState()
                 if (e !is SessionExpiredException) toast(e.message ?: "Could not save")
             }
     }
+
+    /** Title and thumbnail for a YouTube or TikTok link, to fill in a form. Quietly nothing for other links. */
+    fun linkPreview(url: String, onResult: (LinkPreview) -> Unit) = viewModelScope.launch {
+        backend.linkPreview(url)?.let(onResult)
+    }
+
+    /** Copy for Claude: a client's evidence (or untagged market finds when [client] is null) as text. */
+    fun claudePack(client: String?): String = ClaudePack.build(
+        client,
+        _tabs.value.mapValues { it.value.rows },
+        _inspiration.value.feed?.items.orEmpty(),
+        java.time.LocalDate.now(),
+    )
 
     fun loadTeam(date: String? = null) = viewModelScope.launch {
         _team.value = _team.value.copy(loading = true, error = null)

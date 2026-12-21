@@ -287,6 +287,8 @@ fun IdeaDetailScreen(
     canEdit: (SheetRow) -> Boolean = { false },
     onEdit: () -> Unit = {},
     onShare: (Boolean) -> Unit = {},
+    insights: TabData = TabData(),
+    onOpenInsight: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     val row = ideas.rows.firstOrNull { it.id == id }
@@ -311,6 +313,12 @@ fun IdeaDetailScreen(
         EditedLine(row)
         if (canEdit(row)) EditAction(onEdit)
         IdeaClientSection(row, canShare = role == "Super Admin", busy = submit.busy, onShare = onShare)
+        if (row["Insight ID"].isNotBlank()) {
+            val insight = insights.rows.firstOrNull { it.id == row["Insight ID"] }
+            TextButton(onClick = { onOpenInsight(row["Insight ID"]) }) {
+                Text(t("Insight behind it: {0}", insight?.get("Title")?.ifBlank { null } ?: row["Insight ID"]), maxLines = 2)
+            }
+        }
         Spacer(Modifier.height(10.dp))
         Text(row["Description"], style = MaterialTheme.typography.bodyLarge)
         listOf("Topics", "Platforms", "Target Audience", "Event Date", "Location", "Estimated Budget").forEach { k ->
@@ -384,6 +392,12 @@ fun IdeaFormScreen(
     clients: List<String> = emptyList(),
     /** The idea being edited, or null to pitch a new one. Attachments can't be changed when editing. */
     initial: SheetRow? = null,
+    /** Insights to link the idea to (newest first). */
+    insights: List<SheetRow> = emptyList(),
+    /** The insight a new idea starts from, when pitched from one. */
+    fromInsight: SheetRow? = null,
+    /** The client a new idea is for, when pitched from a client's page. */
+    initialClient: String = "",
     onSubmit: (Map<String, Any?>, List<Uri>) -> Unit,
 ) {
     val editing = initial != null
@@ -401,13 +415,25 @@ fun IdeaFormScreen(
     var eventDate by rememberSaveable { mutableStateOf(initial?.get("Event Date")?.take(10).orEmpty()) }
     var location by rememberSaveable { mutableStateOf(initial?.get("Location").orEmpty()) }
     var budget by rememberSaveable { mutableStateOf(initial?.number("Estimated Budget")?.toString().orEmpty()) }
-    var client by rememberSaveable { mutableStateOf(initial?.get("Client").orEmpty()) }
+    var client by rememberSaveable { mutableStateOf(initial?.get("Client") ?: fromInsight?.get("Client")?.ifBlank { null } ?: initialClient) }
+    var insightId by rememberSaveable { mutableStateOf(initial?.get("Insight ID") ?: fromInsight?.id.orEmpty()) }
     var tried by rememberSaveable { mutableStateOf(false) }
     val valid = category.isNotBlank() && title.isNotBlank() && description.isNotBlank()
+    // The client's insights first (or all when no client is picked), plus the one already linked.
+    val insightChoices = remember(insights, client, insightId) {
+        val pool = insights.filter { client.isBlank() || it["Client"].isBlank() || it["Client"].equals(client, ignoreCase = true) }.take(8)
+        (pool + insights.filter { it.id == insightId }).distinctBy { it.id }
+    }
     val isEventLike = category == "Offline event" || category == "Program"
 
     FormPage(if (editing) "Edit idea" else "Pitch an idea", onBack) {
         ClientPicker(clients, client) { client = it }
+        if (insightChoices.isNotEmpty()) {
+            SectionLabel("Insight Behind It")
+            val byTitle = insightChoices.associateBy { it["Title"].ifBlank { it.id } }
+            ChoiceChips(byTitle.keys.toList(), byTitle.entries.firstOrNull { it.value.id == insightId }?.key, { k -> insightId = byTitle[k]?.id.orEmpty() }, allowNone = true)
+            Spacer(Modifier.height(4.dp))
+        }
         SectionLabel("What kind of idea?")
         ChoiceChips(Choices.ideaCategories, category, { category = it })
         Spacer(Modifier.height(8.dp))
@@ -447,7 +473,7 @@ fun IdeaFormScreen(
                     "Topics" to topicList.joinToString(", "),
                     "Platforms" to platforms.joinToString(", "), "Target Audience" to audience.trim(),
                     "Reference Links" to refs.trim(), "Event Date" to eventDate, "Location" to location.trim(),
-                    "Estimated Budget" to (budget.toLongOrNull() ?: if (editing) "" else null), "Client" to client,
+                    "Estimated Budget" to (budget.toLongOrNull() ?: if (editing) "" else null), "Client" to client, "Insight ID" to insightId,
                 ),
                 if (editing) emptyList() else media,
             )

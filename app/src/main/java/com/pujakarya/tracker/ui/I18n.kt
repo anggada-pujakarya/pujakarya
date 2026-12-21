@@ -244,6 +244,103 @@ object I18n {
             "Tampilan klien Anda sedang disiapkan di web. Tautannya segera kami kirim.",
         "This app is where the PUJAKARYA team works, so there's nothing to manage here." to
             "Aplikasi ini tempat tim PUJAKARYA bekerja, jadi tidak ada yang perlu Anda atur di sini.",
+
+        // Team flow: Radar, Insights, Calendar, Clients
+        "Radar" to "Radar", "Clients" to "Klien", "Insights" to "Insight", "Calendar" to "Kalender", "Saved" to "Tersimpan",
+        "Tools" to "Alat riset", "Insight" to "Insight", "Team find" to "Temuan tim", "Shared" to "Dibagikan",
+        "Spot it, save it, make sense of it." to "Temukan, simpan, lalu pahami maknanya.",
+        "Find Type" to "Jenis Temuan", "Competitor" to "Kompetitor", "Market" to "Pasar",
+        "Saved reference" to "Referensi tersimpan", "Team find (trend)" to "Temuan tim (tren)",
+        "Save a reference" to "Simpan referensi", "Nothing saved yet" to "Belum ada yang disimpan",
+        "Saw something good? Share the link, or upload the image or video." to "Lihat sesuatu yang bagus? Bagikan tautannya, atau unggah gambar atau videonya.",
+        "Turn into insight" to "Jadikan insight",
+        "Fresh from Google Trends, Google News, YouTube and Wikipedia, plus news on each client's category and competitors. Spot something we could ride? Save it as a trend." to
+            "Langsung dari Google Trends, Google News, YouTube, dan Wikipedia, plus berita kategori dan kompetitor tiap klien. Ada yang bisa kita tunggangi? Simpan sebagai tren.",
+        "Write what people say, not who said it: no names, handles or phone numbers of members of the public." to
+            "Tulis apa yang orang katakan, bukan siapa yang mengatakannya: tanpa nama, akun, atau nomor telepon warga.",
+        // Insights
+        "Write an insight" to "Tulis insight", "Edit insight" to "Ubah insight", "Save insight" to "Simpan insight",
+        "No insights yet" to "Belum ada insight",
+        "Seen a pattern in the finds? Write down what it means and how to test it." to "Melihat pola dari temuan? Tulis maknanya dan cara mengujinya.",
+        "Turn what we spot into what it means. Every idea can point back to the insight behind it." to
+            "Ubah apa yang kita temukan menjadi makna. Setiap ide bisa merujuk ke insight di baliknya.",
+        "One clear takeaway, backed by what we saw. Good insights tell us what to try next." to
+            "Satu kesimpulan jelas, didukung apa yang kita lihat. Insight yang baik memberi tahu apa yang perlu dicoba berikutnya.",
+        "The Insight in One Line" to "Insight dalam Satu Kalimat", "Observed On" to "Diamati Pada", "What We Saw" to "Yang Kami Lihat",
+        "Source Links" to "Tautan Sumber", "What It Means" to "Artinya", "Confidence" to "Keyakinan", "Test To Run" to "Uji yang Dijalankan",
+        "How To Judge" to "Cara Menilai", "Low" to "Rendah", "Medium" to "Sedang", "High" to "Tinggi", "{0} confidence" to "Keyakinan {0}",
+        "e.g. Gen Z buys matcha for the aesthetic, not the taste" to "mis. Gen Z beli matcha demi estetika, bukan rasanya",
+        "The evidence: posts, numbers, comments, news" to "Buktinya: unggahan, angka, komentar, berita",
+        "One link per line" to "Satu tautan per baris", "Why it matters for the brand or the audience" to "Mengapa ini penting bagi brand atau audiens",
+        "A small, quick way to check it" to "Cara kecil dan cepat untuk mengujinya",
+        "e.g. Saves above 3% of reach in a week" to "mis. Simpan di atas 3% dari reach dalam seminggu",
+        "comma separated, e.g. matcha, gen z" to "pisahkan dengan koma, mis. matcha, gen z",
+        "Add the insight and what we saw." to "Isi insight dan apa yang kita lihat.",
+        "Sources" to "Sumber", "Ideas from this insight" to "Ide dari insight ini", "No ideas point to this insight yet." to "Belum ada ide yang merujuk ke insight ini.",
+        "Pitch an idea from this" to "Ajukan ide dari sini", "Insight Behind It" to "Insight di Baliknya", "Insight behind it: {0}" to "Insight di baliknya: {0}",
+        "Pick a client (Edit) to share this {0}." to "Pilih klien (Ubah) supaya {0} ini bisa dibagikan.", "idea" to "ide", "insight" to "insight",
+        // Calendar
+        "Holidays, paydays and twin-date sales to plan around. Admins add a brand's own dates." to
+            "Hari libur, gajian, dan promo tanggal kembar untuk perencanaan. Admin bisa menambah tanggal khusus brand.",
+        "Nothing coming up" to "Belum ada agenda",
+        "Admins can add dates in the Sheet's Calendar tab, or here with Add a date." to "Admin bisa menambah tanggal di tab Calendar pada Sheet, atau di sini lewat Tambah tanggal.",
+        "Add a date" to "Tambah tanggal", "Edit date" to "Ubah tanggal", "Add date" to "Tambah tanggal", "Moment" to "Momen",
+        "Indonesian Name" to "Nama Indonesia", "Date" to "Tanggal", "End Date (Optional)" to "Tanggal Selesai (Opsional)", "One day only" to "Hanya satu hari",
+        "Show in the calendar" to "Tampilkan di kalender",
+        "Leave Client empty for a moment the whole team plans around; pick a client for a brand's own date." to
+            "Kosongkan Klien untuk momen yang direncanakan seluruh tim; pilih klien untuk tanggal khusus brand.",
+        "e.g. Store opening, Ramadan campaign" to "mis. Pembukaan toko, kampanye Ramadan",
+        "Add the moment and a date (the end date can't be before it)." to "Isi momen dan tanggalnya (tanggal selesai tidak boleh sebelumnya).",
+        "On now" to "Sedang berlangsung", "Tomorrow" to "Besok", "In {0} days" to "{0} hari lagi",
+        "Holiday" to "Hari libur", "Season" to "Musim", "Payday" to "Gajian", "Twin date" to "Tanggal kembar", "Shopping day" to "Hari belanja",
+        "Retail moment" to "Momen ritel", "Client date" to "Tanggal klien",
+        // Tools and Claude
+        "Free, official sources set to Indonesia. Tap to open in the browser or the app." to
+            "Sumber resmi dan gratis, diatur ke Indonesia. Ketuk untuk membuka di browser atau aplikasinya.",
+        "For {0}" to "Untuk {0}", "Everyone" to "Semua", "Claude" to "Claude",
+        "Ads running now on Facebook and Instagram in Indonesia" to "Iklan yang sedang tayang di Facebook dan Instagram di Indonesia",
+        "Best-performing TikTok ads in Indonesia (Creative Center)" to "Iklan TikTok dengan performa terbaik di Indonesia (Creative Center)",
+        "What Indonesia is searching for right now" to "Apa yang sedang dicari orang Indonesia saat ini",
+        "Check that a food, drug or cosmetic is registered with BPOM" to "Cek apakah makanan, obat, atau kosmetik terdaftar di BPOM",
+        "Halal check (BPJPH)" to "Cek halal (BPJPH)", "Look up a producer's halal certificate" to "Cari sertifikat halal produsen",
+        "{0} ads" to "Iklan {0}", "What {0} runs on Facebook and Instagram" to "Iklan {0} di Facebook dan Instagram",
+        "Competitor ads in the Meta Ad Library" to "Iklan kompetitor di Meta Ad Library", "Search interest" to "Minat pencarian",
+        "{0} against its competitors on Google Trends Indonesia" to "{0} dibandingkan kompetitornya di Google Trends Indonesia",
+        "{0} in the news" to "{0} di berita", "Google News Indonesia" to "Google News Indonesia", "Halal check" to "Cek halal",
+        "Halal certificates under {0} (BPJPH)" to "Sertifikat halal atas nama {0} (BPJPH)",
+        "Copy {0} for Claude" to "Salin {0} untuk Claude", "Copy market finds for Claude" to "Salin temuan pasar untuk Claude",
+        "Insights, finds, ideas, results and dates for this client, ready to paste" to "Insight, temuan, ide, hasil, dan tanggal klien ini, siap ditempel",
+        "Untagged insights, finds and what's trending in Indonesia, ready to paste" to "Insight dan temuan tanpa klien, plus yang sedang tren di Indonesia, siap ditempel",
+        "Copy for Claude" to "Salin untuk Claude", "Send" to "Kirim", "Send to Claude" to "Kirim ke Claude",
+        "Copied. Paste it into Claude." to "Tersalin. Tempel ke Claude.",
+        "Packs this client's insights, finds, ideas, results and dates as text to paste into Claude." to
+            "Mengemas insight, temuan, ide, hasil, dan tanggal klien ini menjadi teks untuk ditempel ke Claude.",
+        // Clients
+        "Each brand's finds, ideas, results and dates in one place." to "Temuan, ide, hasil, dan tanggal tiap brand di satu tempat.",
+        "No clients yet" to "Belum ada klien", "Add a client" to "Tambah klien", "Edit client" to "Ubah klien", "Add client" to "Tambah klien",
+        "Add the brands you work for. Records can then be tagged to a client." to "Tambahkan brand yang Anda tangani. Catatan lalu bisa ditandai ke klien.",
+        "A Super Admin adds clients in the app or in the Sheet's Clients tab." to "Super Admin menambah klien di aplikasi atau di tab Clients pada Sheet.",
+        "No category yet" to "Belum ada kategori", "{0} posts · {1} ideas · {2} insights" to "{0} konten · {1} ide · {2} insight", "Paused" to "Dijeda",
+        "Can sign in to the client view: {0}" to "Bisa masuk ke tampilan klien: {0}",
+        "Results" to "Hasil", "Posts" to "Konten", "Engagement rate" to "Engagement rate", "Best posts" to "Konten terbaik",
+        "No published content is tagged to this client yet." to "Belum ada konten terbit yang ditandai ke klien ini.",
+        "From the latest numbers of {0} of {1} posts. Engagement rate = likes, comments, shares and saves over reach." to
+            "Dari angka terbaru {0} dari {1} konten. Engagement rate = like, komentar, share, dan simpan dibagi reach.",
+        "Coming up" to "Segera", "No insights for this client yet." to "Belum ada insight untuk klien ini.",
+        "No ideas for this client yet." to "Belum ada ide untuk klien ini.", "Latest finds" to "Temuan terbaru", "In the news" to "Di berita",
+        "Research" to "Riset", "Competitors" to "Kompetitor", "Priority Channels" to "Kanal Prioritas", "Regions" to "Wilayah",
+        "Brand Name" to "Nama Brand", "A client with this name already exists." to "Klien dengan nama ini sudah ada.",
+        "e.g. Coffee shop, Skincare" to "mis. Kedai kopi, Skincare", "Brand names, comma separated" to "Nama brand, pisahkan dengan koma",
+        "e.g. Jabodetabek, Surabaya" to "mis. Jabodetabek, Surabaya", "Contact Emails" to "Email Kontak",
+        "Google emails that may sign in to this client's view, comma separated" to "Email Google yang boleh masuk ke tampilan klien ini, pisahkan dengan koma",
+        "Internal: clients never see this" to "Internal: klien tidak pernah melihat ini",
+        "Active (can sign in, shows on forms)" to "Aktif (bisa masuk, muncul di formulir)", "Give the client a name." to "Beri nama klien.",
+        "The name is what records use, so it stays as it is. Rename it in the Sheet if you must, and update the records' Client column too." to
+            "Nama inilah yang dipakai catatan, jadi tidak diubah di sini. Jika perlu, ganti di Sheet dan perbarui kolom Client pada catatannya juga.",
+        // Today
+        "New for clients" to "Baru untuk klien", "Insights · 7 days" to "Insight · 7 hari", "Research tools" to "Alat riset",
+        "{0} idea is waiting for you" to "{0} ide menunggu Anda", "{0} ideas are waiting for you" to "{0} ide menunggu Anda",
+        "Tick the good ones in Ideas and tap Confirm" to "Centang yang bagus di Ide lalu ketuk Konfirmasi",
     )
 }
 

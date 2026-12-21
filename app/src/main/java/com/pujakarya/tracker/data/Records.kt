@@ -15,6 +15,10 @@ enum class RecordTab(val title: String) {
     TRENDS("Trends"),
     /** The brands we work for; records name one in their Client column. Managed by Super Admins. */
     CLIENTS("Clients"),
+    /** Understand: what we saw, what it means, the test to run. Ideas point to one by Insight ID. */
+    INSIGHTS("Insights"),
+    /** Indonesian promo moments (holidays, paydays, twin dates) plus a brand's own dates. Admins add to it. */
+    CALENDAR("Calendar"),
 }
 
 /** A sheet row read by header name, so admins can add extra columns without breaking the app. */
@@ -54,6 +58,7 @@ object Access {
     fun canEdit(user: User, tab: RecordTab, row: SheetRow): Boolean = when {
         isClient(user) -> false
         tab == RecordTab.CLIENTS -> user.role == "Super Admin"
+        tab == RecordTab.CALENDAR -> isAdmin(user)
         isAdmin(user) -> true
         !row["Submitted By"].equals(user.key, ignoreCase = true) -> false
         tab == RecordTab.IDEAS && row["Status"].isNotBlank() && row["Status"] != "New" -> false
@@ -90,4 +95,8 @@ object Choices {
     val referenceTypes = listOf("Link", "Image", "Video")
     val referenceCategories = listOf("Visual", "Copywriting", "Format", "Editing", "Music / Audio", "Campaign", "Event", "Other")
     val momentum = listOf("Rising", "Peaking", "Fading")
+    /** Why a find was saved: a competitor's move, a market signal, or plain inspiration. */
+    val findTypes = listOf("Competitor", "Market", "Inspiration")
+    val confidence = listOf("Low", "Medium", "High")
+    val calendarTypes = listOf("Holiday", "Season", "Payday", "Twin date", "Shopping day", "Retail moment", "Client date")
 }

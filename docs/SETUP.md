@@ -52,6 +52,7 @@ with them as **Viewer** (or with your Google Workspace domain).
    | `PHOTOS_FOLDER_ID` | *(optional)* Drive folder for profile photos. If empty, a folder *PUJAKARYA Profile Photos* is made on first use |
    | `YOUTUBE_API_KEY` | *(optional)* a free YouTube Data API key, to add YouTube's most popular videos in Indonesia to the Inspiration feed |
    | `EDIT_WINDOW_HOURS` | *(optional)* defaults to `48`: how long employees can edit their own entries after sending them (ideas only while still *New*) |
+   | `CLIENT_NEWS_MAX` | *(optional)* defaults to `15`: how many active clients get their own Google News searches in the Inspiration feed |
 
    These values stay private in your Google account. **Never** put emails or passwords in this public repo.
 5. Click **Deploy → New deployment** → type **Web app**:
@@ -60,7 +61,7 @@ with them as **Viewer** (or with your Google Workspace domain).
    - Click **Deploy**, approve the permissions (Google shows an "unverified app" warning for your own script: **Advanced → Go to … (unsafe)** is expected here).
 6. Copy the **Web app URL** (ends in `/exec`). This is the *backend URL*.
 7. Back in the Sheet, reload the page. A **PUJAKARYA** menu appears → **Set up tabs**. You'll now see the tabs
-   Content, Performance, References, Ideas, Trends, Users, Topics, Clients and Calendar (plus a hidden `_Sessions` tab).
+   Content, Performance, References, Ideas, Trends, Users, Topics, Clients, Calendar and Insights (plus a hidden `_Sessions` tab).
    Existing tabs keep their data; missing columns (such as *Client* and *Last Edited At/By*) are added at the end.
    The **Topics** tab holds the idea topic tags (24 common social-media categories, in English and Indonesian).
    Add a row to add a tag, set **Active** to `FALSE` to hide one, and use **Order** to sort them. Apps pick up the
@@ -70,18 +71,21 @@ with them as **Viewer** (or with your Google Workspace domain).
    **PUJAKARYA → Turn on daily backup (02:00)** (approve the extra permission once). **PUJAKARYA → Back up now** makes a copy
    on demand. The newest 30 copies are kept; older ones go to the Drive trash.
 
-9. **Inspiration feed** (Trends → Inspiration): choose **PUJAKARYA → Turn on inspiration feed (every 3 hours)** and allow
+9. **Inspiration feed** (Radar → Inspiration): choose **PUJAKARYA → Turn on inspiration feed (every 3 hours)** and allow
    once. It collects Google Trends "Trending now" (Indonesia and US), Google News (Indonesia top stories, entertainment and tech;
    world top stories) and Wikipedia's most-read pages, all free with no key, into a hidden `_Inspiration` tab. Without the trigger
    it still refreshes on the first request after 3 hours. For YouTube: in the Google Cloud project from step 4, enable
    **YouTube Data API v3**, create an **API key** (restrict it to that API) and put it in `YOUTUBE_API_KEY`.
    TikTok and Instagram have no free way to read their trends, so those stay with the team's own finds.
+   Each active client also gets two Google News Indonesia searches per refresh: their **Category** and their **Competitors**
+   by name (up to 6). These show in Radar → Inspiration with the client's name, and on the client's page under *In the news*.
 
 10. **Calendar** (Indonesian moments for planning): **Set up tabs** fills an empty Calendar tab with the 2027 national
     holidays and joint leave days (SKB 3 Menteri), the estimated start of Ramadan, monthly paydays (*Gajian*, 25th to month end)
     and the twin-date sales (1.1 … 12.12 Harbolnas). For another year, use **PUJAKARYA → Add paydays and twin dates for a year…**
     and add that year's holidays by hand once the government publishes them. Leave *Client* empty for a moment everyone sees,
     or put a brand's name to show it to that client only. Set **Active** to `FALSE` to hide a row.
+    Admins can also add and edit dates in the app: **Radar → Calendar → Add a date**.
 
 > When you change `Code.gs` later: **Deploy → Manage deployments → ✏️ → Version: New version → Deploy**.
 > The URL stays the same. Then choose **PUJAKARYA → Set up tabs** once, so new tabs and columns appear straight away
@@ -106,7 +110,7 @@ In the **Users** tab, add one row per person:
 
 | Role | Can do |
 |---|---|
-| **Super Admin** | Everything: approve or reject ideas, edit any record, manage the Clients and Calendar tabs, share ideas with a client. No idea quota. |
+| **Super Admin** | Everything: approve or reject ideas, edit any record, add and edit clients, manage the Calendar, share ideas and insights with a client. No idea quota. |
 | **Admin** | Edit any record, move ideas to *In production* / *Published*, add Calendar moments, see the team overview. |
 | **Employee** | Add records; edit **their own** entries for 48 hours after sending them (`EDIT_WINDOW_HOURS`). Ideas can be edited only while still *New*. Attachments and the linked idea stay as they are. |
 | **Client** | View only, and only their own brand. Clients don't use the Android app; their web portal comes in a later step. |
@@ -123,11 +127,12 @@ so pick it once and keep it (if you rename a client, change the *Client* column 
 | Brand name | e.g. F&B | brands to watch | e.g. Instagram, TikTok | e.g. Jabodetabek | the client's Google emails, comma-separated | TRUE | internal only |
 
 - When the team logs content, ideas, references or trends, they can pick the client on the form.
-- Ideas stay internal until a Super Admin opens the idea and taps **Share with (client name)**. Pick a client for the idea first.
+- Super Admins can add and edit clients in the app too: **Clients → Add a client**.
+- Ideas and insights stay internal until a Super Admin opens one and taps **Share with (client name)**. Pick a client for it first.
 - **Client sign-in**: anyone listed in *Contact Emails* of an active client can sign in with Google. A Users row
   with Role `Client` is made for them automatically. You can also add one yourself: Role `Client` and the brand's Name
   in the Users tab's **Client** column.
-- A client sees only their own brand: content and its performance numbers, ideas you shared, the Calendar (shared
+- A client sees only their own brand: content and its performance numbers, ideas and insights you shared, the Calendar (shared
   moments plus their own) and their own Clients row. Internal columns (Competitors, Contact Emails, Notes, who submitted
   what, budgets, references and trends) are never sent to them.
 - To pause a client, set **Active** to `FALSE` in the Clients tab (or in their Users row). They are signed out on their
@@ -204,6 +209,31 @@ then download and open the Android installer.
    **Settings → Background reminders → Allow background reminders**. On Xiaomi/Redmi also turn on **Autostart**
    for PUJAKARYA (Settings → Apps → PUJAKARYA), and on Samsung remove it from **Sleeping apps**.
 6. Language and text size are in **Settings** (the language switch is also on the sign-in screen).
+
+### How the team works in the app
+
+The bottom bar follows the flow **Spot → Understand → Propose → Make → Report**:
+
+| Tab | What's there |
+|---|---|
+| **Home** | Today: idea quota, the next dates on the Calendar, ideas waiting for approval (Super Admins), new finds tagged to clients, quick add. |
+| **Radar** | *Team Finds* (the Trends tab), *Inspiration* (the automatic feed), *Saved* (the References tab), *Insights*, *Calendar* and *Tools* (Meta Ad Library, TikTok Top Ads, Google Trends Indonesia, Cek BPOM, BPJPH halal check). Filter any view by client. |
+| **Ideas** | As before. An idea can name the **insight behind it**. |
+| **Content** | Published content and its numbers, as before. |
+| **Clients** | One page per brand: results (views, reach, engagement rate = likes, comments, shares and saves over reach), coming dates, insights, ideas, latest finds, news and research links. |
+
+- **Insights** (Insights tab): one clear takeaway with *What We Saw*, *Source Links*, *What It Means*, *Confidence*, *Test To Run*
+  and *How To Judge*. Start one from scratch, or tap **Turn into insight** on a team find or saved reference. From an insight,
+  **Pitch an idea from this** links the new idea to it.
+- **Find Type** on team finds and saved references: *Competitor*, *Market* or *Inspiration*.
+- **Share into the app** from TikTok, YouTube, Instagram or the gallery as before. For YouTube and TikTok links the form fills in
+  the title by itself (from the platforms' free oEmbed service; the thumbnail is shown on the form only, since TikTok's expire).
+- **Copy for Claude** (client page, or Radar → Tools for untagged market finds) copies that client's evidence as clean text:
+  profile, coming dates, insights, team finds, saved references, news, ideas and results, without contact emails or who on the
+  team logged what. Paste it into Claude to draft briefs and ideas. Claude can also read the Sheet directly through its
+  Google Sheets connector.
+- Forms that capture what people post carry the privacy rule: write what people say, never names, handles or phone numbers of
+  members of the public (UU 27/2022).
 
 ### Idea quotas and timestamps
 

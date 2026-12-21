@@ -30,7 +30,12 @@ references, ideas and daily trends. Everything lands in one Google Sheet and Goo
   admins edit any entry. Every edit is stamped with who and when.
 - **Clients**: one row per brand in the Clients tab; records carry a Client field; Super Admins share chosen ideas with
   a client. Clients sign in with Google and see only their own brand (their web portal is coming).
-- **Calendar**: Indonesian holidays, Ramadan, paydays and twin-date sales for planning, shared or per client.
+- **Calendar**: Indonesian holidays, Ramadan, paydays and twin-date sales for planning, shared or per client, with countdowns on Home.
+- **Radar**: Team Finds, the Inspiration feed (plus news on each client's category and competitors), Saved references,
+  Insights, the Calendar and a shelf of free research tools (Meta Ad Library, TikTok Top Ads, Google Trends, Cek BPOM, BPJPH halal check).
+- **Insights**: what we saw, what it means, the test to run; ideas link to the insight behind them.
+- **Clients**: a page per brand with results and engagement rate, dates, insights, ideas, finds, news and research links,
+  and **Copy for Claude** to paste the brand's evidence into Claude.
 - **English / Bahasa Indonesia** switch and six text sizes (Smallest to Largest).
 - **Phones, foldables and tablets**: one column on phones and the folded cover screen, a side rail and multi-column
   lists when unfolded (e.g. Galaxy Z Fold), comfortable reading width for forms.

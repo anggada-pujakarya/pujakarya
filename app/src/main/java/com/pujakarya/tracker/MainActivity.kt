@@ -31,9 +31,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.TrendingUp
-import androidx.compose.material.icons.outlined.CollectionsBookmark
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Radar
+import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material3.AlertDialog
@@ -85,11 +85,16 @@ import com.pujakarya.tracker.ui.screens.IdeaFormScreen
 import com.pujakarya.tracker.ui.screens.IdeasScreen
 import com.pujakarya.tracker.ui.screens.PerformanceFormScreen
 import com.pujakarya.tracker.ui.screens.ReferenceFormScreen
-import com.pujakarya.tracker.ui.screens.ReferencesScreen
 import com.pujakarya.tracker.ui.screens.SettingsScreen
 import com.pujakarya.tracker.ui.screens.SignInScreen
 import com.pujakarya.tracker.ui.screens.TrendFormScreen
-import com.pujakarya.tracker.ui.screens.TrendsScreen
+import com.pujakarya.tracker.ui.screens.ClientDetailScreen
+import com.pujakarya.tracker.ui.screens.ClientFormScreen
+import com.pujakarya.tracker.ui.screens.ClientsScreen
+import com.pujakarya.tracker.ui.screens.InsightDetailScreen
+import com.pujakarya.tracker.ui.screens.InsightFormScreen
+import com.pujakarya.tracker.ui.screens.MomentFormScreen
+import com.pujakarya.tracker.ui.screens.RadarScreen
 import com.pujakarya.tracker.ui.screens.UpdateDialog
 import com.pujakarya.tracker.ui.theme.PujakaryaTheme
 
@@ -145,12 +150,13 @@ class MainActivity : ComponentActivity() {
 
 private data class TopDest(val route: String, val label: String, val icon: ImageVector)
 
+/** The flow, left to right: Today, Spot (Radar), Propose (Ideas), Make (Content), and each client's view. */
 private val topDestinations = listOf(
     TopDest("home", "Home", Icons.Outlined.Home),
-    TopDest("content", "Content", Icons.Outlined.PlayCircle),
+    TopDest("radar", "Radar", Icons.Outlined.Radar),
     TopDest("ideas", "Ideas", Icons.Outlined.Lightbulb),
-    TopDest("refs", "References", Icons.Outlined.CollectionsBookmark),
-    TopDest("trends", "Trends", Icons.AutoMirrored.Outlined.TrendingUp),
+    TopDest("content", "Content", Icons.Outlined.PlayCircle),
+    TopDest("clients", "Clients", Icons.Outlined.Storefront),
 )
 
 @Composable
@@ -213,6 +219,7 @@ private fun MainShell(vm: AppViewModel, auth: AuthState.SignedIn, update: Update
     val submit by vm.submit.collectAsStateWithLifecycle()
     val shared by vm.shared.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     val textScale by vm.textScale.collectAsStateWithLifecycle()
     val theme by vm.theme.collectAsStateWithLifecycle()
     val systemFont by vm.systemFont.collectAsStateWithLifecycle()
@@ -223,6 +230,17 @@ private fun MainShell(vm: AppViewModel, auth: AuthState.SignedIn, update: Update
     val me = auth.user
     val clientNames = Access.clientNames(tabs.getValue(RecordTab.CLIENTS).rows)
     fun row(tab: RecordTab, id: String) = tabs.getValue(tab).rows.firstOrNull { it.id == id }
+    fun clientRow(name: String) = tabs.getValue(RecordTab.CLIENTS).rows.firstOrNull { it["Name"].equals(name, ignoreCase = true) }
+    val inspiration by vm.inspiration.collectAsStateWithLifecycle()
+    var radarView by rememberSaveable { mutableStateOf("Team Finds") }
+    fun openRadar(view: String) { radarView = view; nav.goTop("radar") }
+    val editRoute = mapOf(
+        RecordTab.TRENDS to "trends/edit", RecordTab.REFERENCES to "refs/edit", RecordTab.CALENDAR to "moments/edit", RecordTab.INSIGHTS to "insights/edit",
+    )
+    val copyForClaude: (String?) -> Unit = { client ->
+        clipboard.setText(androidx.compose.ui.text.AnnotatedString(vm.claudePack(client)))
+        vm.toast("Copied. Paste it into Claude.")
+    }
 
     LaunchedEffect(Unit) { vm.messages.collect { snackbar.showSnackbar(it) } }
     LaunchedEffect(Unit) { vm.openRoute?.let { vm.openRoute = null; nav.navigate(it) } }
@@ -235,11 +253,11 @@ private fun MainShell(vm: AppViewModel, auth: AuthState.SignedIn, update: Update
             title = { Text(t("Save to PUJAKARYA"), style = MaterialTheme.typography.headlineSmall) },
             text = { Text(if (payload.uris.isNotEmpty()) t("Save {0} file(s) as…", payload.uris.size) else t("Save this link as…")) },
             confirmButton = {
-                TextButton(onClick = { pendingShare = payload; sharedChoice = null; nav.navigate("refs/new") }) { Text(t("Reference")) }
+                TextButton(onClick = { pendingShare = payload; sharedChoice = null; nav.navigate("refs/new") }) { Text(t("Saved reference")) }
             },
             dismissButton = {
                 if (payload.uris.isEmpty()) {
-                    TextButton(onClick = { pendingShare = payload; sharedChoice = null; nav.navigate("trends/new") }) { Text(t("Trend I spotted")) }
+                    TextButton(onClick = { pendingShare = payload; sharedChoice = null; nav.navigate("trends/new") }) { Text(t("Team find (trend)")) }
                 }
             },
         )
@@ -293,10 +311,15 @@ private fun MainShell(vm: AppViewModel, auth: AuthState.SignedIn, update: Update
                     onNewReference = { nav.navigate("refs/new") },
                     onNewIdea = { nav.navigate("ideas/new") },
                     onNewTrend = { nav.navigate("trends/new") },
-                    onOpenTrends = { nav.goTop("trends") },
+                    onOpenTrends = { openRadar("Team Finds") },
                     onShowUpdate = showUpdate,
                     photoBusy = photoBusy,
                     onPhoto = { vm.setPhoto(it) },
+                    onNewInsight = { nav.navigate("insights/new") },
+                    onOpenCalendar = { openRadar("Calendar") },
+                    onOpenIdeas = { nav.goTop("ideas") },
+                    onOpenTools = { openRadar("Tools") },
+                    onOpenInsight = { nav.navigate("insights/view/$it") },
                 )
             }
             composable("content") {
@@ -379,12 +402,31 @@ private fun MainShell(vm: AppViewModel, auth: AuthState.SignedIn, update: Update
                     onSetStatus = { status, note -> vm.setIdeaStatus(listOf(id), status, note) {} },
                     canEdit = { r -> Access.canEdit(me, RecordTab.IDEAS, r) },
                     onEdit = { nav.navigate("ideas/edit/$id") },
-                    onShare = { shared -> vm.shareIdeas(listOf(id), shared) },
+                    onShare = { shared -> vm.share(RecordTab.IDEAS, listOf(id), shared) },
+                    insights = tabs.getValue(RecordTab.INSIGHTS),
+                    onOpenInsight = { nav.navigate("insights/view/$it") },
                 )
             }
             composable("ideas/new") {
                 val topicOptions by vm.topics.collectAsStateWithLifecycle()
-                IdeaFormScreen(submit, topicOptions.map { it.first }, onBack = { nav.popBackStack() }, clients = clientNames) { values, files ->
+                IdeaFormScreen(submit, topicOptions.map { it.first }, onBack = { nav.popBackStack() }, clients = clientNames,
+                    insights = tabs.getValue(RecordTab.INSIGHTS).rows) { values, files ->
+                    vm.submit(RecordTab.IDEAS, values, files, purpose = UploadPurpose.IDEA) { nav.popBackStack() }
+                }
+            }
+            composable("ideas/new/insight/{id}") { entry ->
+                val topicOptions by vm.topics.collectAsStateWithLifecycle()
+                val from = row(RecordTab.INSIGHTS, entry.arguments?.getString("id").orEmpty())
+                IdeaFormScreen(submit, topicOptions.map { it.first }, onBack = { nav.popBackStack() }, clients = clientNames,
+                    insights = tabs.getValue(RecordTab.INSIGHTS).rows, fromInsight = from) { values, files ->
+                    vm.submit(RecordTab.IDEAS, values, files, purpose = UploadPurpose.IDEA) { nav.popBackStack() }
+                }
+            }
+            composable("ideas/new/client/{name}") { entry ->
+                val topicOptions by vm.topics.collectAsStateWithLifecycle()
+                val name = entry.arguments?.getString("name").orEmpty()
+                IdeaFormScreen(submit, topicOptions.map { it.first }, onBack = { nav.popBackStack() }, clients = clientNames,
+                    insights = tabs.getValue(RecordTab.INSIGHTS).rows, initialClient = name) { values, files ->
                     vm.submit(RecordTab.IDEAS, values, files, purpose = UploadPurpose.IDEA) { nav.popBackStack() }
                 }
             }
@@ -393,20 +435,40 @@ private fun MainShell(vm: AppViewModel, auth: AuthState.SignedIn, update: Update
                 val topicOptions by vm.topics.collectAsStateWithLifecycle()
                 val initial = row(RecordTab.IDEAS, id)
                 if (initial == null) LaunchedEffect(Unit) { nav.popBackStack() }
-                else IdeaFormScreen(submit, topicOptions.map { it.first }, onBack = { nav.popBackStack() }, clients = clientNames, initial = initial) { values, _ ->
+                else IdeaFormScreen(submit, topicOptions.map { it.first }, onBack = { nav.popBackStack() }, clients = clientNames, initial = initial,
+                    insights = tabs.getValue(RecordTab.INSIGHTS).rows) { values, _ ->
                     vm.saveEdit(RecordTab.IDEAS, id, values) { nav.popBackStack() }
                 }
             }
-            composable("refs") {
-                ReferencesScreen(
-                    tabs.getValue(RecordTab.REFERENCES), onRefresh = { vm.refresh(RecordTab.REFERENCES) }, onNew = { nav.navigate("refs/new") },
-                    canEdit = { r -> Access.canEdit(me, RecordTab.REFERENCES, r) },
-                    onEdit = { nav.navigate("refs/edit/$it") },
+            composable("radar") {
+                RadarScreen(
+                    view = radarView, onView = { radarView = it },
+                    tabs = tabs, inspiration = inspiration, clients = clientNames, isAdmin = Access.isAdmin(me),
+                    onRefresh = { vm.refresh(it) },
+                    onLoadInspiration = { vm.loadInspiration(it) },
+                    onSaveInspiration = { item ->
+                        pendingShare = SharedPayload(
+                            text = listOf(item.link, listOf(item.detail, item.signal).filter { it.isNotBlank() }.joinToString(" · ")).filter { it.isNotBlank() }.joinToString("\n"),
+                            uris = emptyList(),
+                            title = item.title,
+                            client = item.client,
+                        )
+                        nav.navigate("trends/new")
+                    },
+                    onNewTrend = { nav.navigate("trends/new") },
+                    onNewReference = { nav.navigate("refs/new") },
+                    onNewInsight = { nav.navigate("insights/new") },
+                    onNewMoment = { nav.navigate("moments/new") },
+                    onInsightFrom = { tab, r -> nav.navigate("insights/from/${tab.name}/${r.id}") },
+                    onOpenInsight = { nav.navigate("insights/view/$it") },
+                    canEdit = { tab, r -> Access.canEdit(me, tab, r) },
+                    onEdit = { tab, id -> editRoute[tab]?.let { nav.navigate("$it/$id") } },
+                    onCopyForClaude = copyForClaude,
                 )
             }
             composable("refs/new") {
                 val payload = remember { takePendingShare() }
-                ReferenceFormScreen(submit, payload, onBack = { nav.popBackStack() }, clients = clientNames) { values, files ->
+                ReferenceFormScreen(submit, payload, onBack = { nav.popBackStack() }, clients = clientNames, onPreview = { u, cb -> vm.linkPreview(u, cb) }) { values, files ->
                     vm.submit(RecordTab.REFERENCES, values, files) { nav.popBackStack() }
                 }
             }
@@ -414,31 +476,13 @@ private fun MainShell(vm: AppViewModel, auth: AuthState.SignedIn, update: Update
                 val id = entry.arguments?.getString("id").orEmpty()
                 val initial = row(RecordTab.REFERENCES, id)
                 if (initial == null) LaunchedEffect(Unit) { nav.popBackStack() }
-                else ReferenceFormScreen(submit, null, onBack = { nav.popBackStack() }, clients = clientNames, initial = initial) { values, _ ->
+                else ReferenceFormScreen(submit, null, onBack = { nav.popBackStack() }, clients = clientNames, initial = initial, onPreview = { u, cb -> vm.linkPreview(u, cb) }) { values, _ ->
                     vm.saveEdit(RecordTab.REFERENCES, id, values) { nav.popBackStack() }
                 }
             }
-            composable("trends") {
-                val inspiration by vm.inspiration.collectAsStateWithLifecycle()
-                TrendsScreen(
-                    tabs.getValue(RecordTab.TRENDS), onRefresh = { vm.refresh(RecordTab.TRENDS) }, onNew = { nav.navigate("trends/new") },
-                    inspiration = inspiration,
-                    onLoadInspiration = { vm.loadInspiration(it) },
-                    onSaveInspiration = { item ->
-                        pendingShare = SharedPayload(
-                            text = listOf(item.link, listOf(item.detail, item.signal).filter { it.isNotBlank() }.joinToString(" · ")).filter { it.isNotBlank() }.joinToString("\n"),
-                            uris = emptyList(),
-                            title = item.title,
-                        )
-                        nav.navigate("trends/new")
-                    },
-                    canEdit = { r -> Access.canEdit(me, RecordTab.TRENDS, r) },
-                    onEdit = { nav.navigate("trends/edit/$it") },
-                )
-            }
             composable("trends/new") {
                 val payload = remember { takePendingShare() }
-                TrendFormScreen(submit, payload, onBack = { nav.popBackStack() }, clients = clientNames) { values ->
+                TrendFormScreen(submit, payload, onBack = { nav.popBackStack() }, clients = clientNames, onPreview = { u, cb -> vm.linkPreview(u, cb) }) { values ->
                     vm.submit(RecordTab.TRENDS, values) { nav.popBackStack() }
                 }
             }
@@ -446,8 +490,97 @@ private fun MainShell(vm: AppViewModel, auth: AuthState.SignedIn, update: Update
                 val id = entry.arguments?.getString("id").orEmpty()
                 val initial = row(RecordTab.TRENDS, id)
                 if (initial == null) LaunchedEffect(Unit) { nav.popBackStack() }
-                else TrendFormScreen(submit, null, onBack = { nav.popBackStack() }, clients = clientNames, initial = initial) { values ->
+                else TrendFormScreen(submit, null, onBack = { nav.popBackStack() }, clients = clientNames, initial = initial, onPreview = { u, cb -> vm.linkPreview(u, cb) }) { values ->
                     vm.saveEdit(RecordTab.TRENDS, id, values) { nav.popBackStack() }
+                }
+            }
+            composable("insights/new") {
+                InsightFormScreen(submit, clientNames, onBack = { nav.popBackStack() }) { values ->
+                    vm.submit(RecordTab.INSIGHTS, values) { nav.popBackStack() }
+                }
+            }
+            composable("insights/new/client/{name}") { entry ->
+                val name = entry.arguments?.getString("name").orEmpty()
+                InsightFormScreen(submit, clientNames, onBack = { nav.popBackStack() }, initialClient = name) { values ->
+                    vm.submit(RecordTab.INSIGHTS, values) { nav.popBackStack() }
+                }
+            }
+            composable("insights/from/{tab}/{id}") { entry ->
+                val tab = runCatching { RecordTab.valueOf(entry.arguments?.getString("tab").orEmpty()) }.getOrNull()
+                val from = tab?.let { row(it, entry.arguments?.getString("id").orEmpty()) }
+                InsightFormScreen(submit, clientNames, onBack = { nav.popBackStack() }, from = from) { values ->
+                    vm.submit(RecordTab.INSIGHTS, values) { nav.popBackStack() }
+                }
+            }
+            composable("insights/view/{id}") { entry ->
+                val id = entry.arguments?.getString("id").orEmpty()
+                InsightDetailScreen(
+                    id = id, insights = tabs.getValue(RecordTab.INSIGHTS), ideas = tabs.getValue(RecordTab.IDEAS),
+                    role = me.role, submit = submit,
+                    onBack = { nav.popBackStack() },
+                    onOpenIdea = { nav.navigate("ideas/view/$it") },
+                    onPitchIdea = { nav.navigate("ideas/new/insight/$id") },
+                    canEdit = { r -> Access.canEdit(me, RecordTab.INSIGHTS, r) },
+                    onEdit = { nav.navigate("insights/edit/$id") },
+                    onShare = { shared -> vm.share(RecordTab.INSIGHTS, listOf(id), shared) },
+                )
+            }
+            composable("insights/edit/{id}") { entry ->
+                val id = entry.arguments?.getString("id").orEmpty()
+                val initial = row(RecordTab.INSIGHTS, id)
+                if (initial == null) LaunchedEffect(Unit) { nav.popBackStack() }
+                else InsightFormScreen(submit, clientNames, onBack = { nav.popBackStack() }, initial = initial) { values ->
+                    vm.saveEdit(RecordTab.INSIGHTS, id, values) { nav.popBackStack() }
+                }
+            }
+            composable("moments/new") {
+                MomentFormScreen(submit, clientNames, onBack = { nav.popBackStack() }) { values ->
+                    vm.submit(RecordTab.CALENDAR, values) { nav.popBackStack() }
+                }
+            }
+            composable("moments/edit/{id}") { entry ->
+                val id = entry.arguments?.getString("id").orEmpty()
+                val initial = row(RecordTab.CALENDAR, id)
+                if (initial == null) LaunchedEffect(Unit) { nav.popBackStack() }
+                else MomentFormScreen(submit, clientNames, onBack = { nav.popBackStack() }, initial = initial) { values ->
+                    vm.saveEdit(RecordTab.CALENDAR, id, values) { nav.popBackStack() }
+                }
+            }
+            composable("clients") {
+                ClientsScreen(
+                    tabs, canManage = me.role == "Super Admin",
+                    onRefresh = { vm.refresh(RecordTab.CLIENTS) },
+                    onOpen = { nav.navigate("clients/view/${Uri.encode(it)}") },
+                    onNew = { nav.navigate("clients/new") },
+                )
+            }
+            composable("clients/view/{name}") { entry ->
+                val name = entry.arguments?.getString("name").orEmpty()
+                ClientDetailScreen(
+                    name = name, tabs = tabs, news = inspiration.feed?.items, isSuperAdmin = me.role == "Super Admin",
+                    onBack = { nav.popBackStack() },
+                    onEdit = { nav.navigate("clients/edit/${Uri.encode(name)}") },
+                    onLoadNews = { vm.loadInspiration(false) },
+                    onOpenContent = { nav.navigate("content/view/$it") },
+                    onOpenIdea = { nav.navigate("ideas/view/$it") },
+                    onOpenInsight = { nav.navigate("insights/view/$it") },
+                    onNewInsight = { nav.navigate("insights/new/client/${Uri.encode(name)}") },
+                    onNewIdea = { nav.navigate("ideas/new/client/${Uri.encode(name)}") },
+                    claudePack = { vm.claudePack(name) },
+                    onCopied = { vm.toast("Copied. Paste it into Claude.") },
+                )
+            }
+            composable("clients/new") {
+                ClientFormScreen(submit, onBack = { nav.popBackStack() }, taken = tabs.getValue(RecordTab.CLIENTS).rows.map { it["Name"] }) { values ->
+                    vm.submit(RecordTab.CLIENTS, values) { nav.popBackStack() }
+                }
+            }
+            composable("clients/edit/{name}") { entry ->
+                val name = entry.arguments?.getString("name").orEmpty()
+                val initial = clientRow(name)
+                if (initial == null) LaunchedEffect(Unit) { nav.popBackStack() }
+                else ClientFormScreen(submit, onBack = { nav.popBackStack() }, initial = initial) { values ->
+                    vm.saveEdit(RecordTab.CLIENTS, initial["Name"], values) { nav.popBackStack() }
                 }
             }
             composable("settings") {

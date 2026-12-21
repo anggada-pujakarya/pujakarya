@@ -51,6 +51,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.pujakarya.tracker.data.Choices
+import com.pujakarya.tracker.data.LinkPreview
+import androidx.compose.foundation.lazy.grid.LazyGridScope
 import com.pujakarya.tracker.data.SheetRow
 import com.pujakarya.tracker.ui.components.ClientPicker
 import com.pujakarya.tracker.ui.components.EditAction
@@ -67,56 +69,52 @@ import com.pujakarya.tracker.ui.components.ScreenHeader
 import com.pujakarya.tracker.ui.components.SectionLabel
 import com.pujakarya.tracker.ui.components.SubmitButton
 
-@Composable
-fun ReferencesScreen(
+/** Radar → Saved: links, images and videos the team kept (the References tab). */
+internal fun LazyGridScope.savedItems(
     refs: TabData,
-    onRefresh: () -> Unit,
+    rows: List<SheetRow>,
+    type: String,
+    onType: (String) -> Unit,
+    findType: String,
+    onFindType: (String) -> Unit,
     onNew: () -> Unit,
-    canEdit: (SheetRow) -> Boolean = { false },
-    onEdit: (String) -> Unit = {},
+    onRefresh: () -> Unit,
+    canEdit: (SheetRow) -> Boolean,
+    onEdit: (String) -> Unit,
+    onInsight: (SheetRow) -> Unit,
+    context: android.content.Context,
 ) {
-    val context = LocalContext.current
-    var type by rememberSaveable { mutableStateOf("") }
-    val rows = refs.rows.filter { type.isBlank() || it["Type"] == type }
-    Box(Modifier.fillMaxSize()) {
-        AdaptiveList {
-            fullItem {
-                ScreenHeader("References", "Links, images and videos the team found inspiring.") {
-                    IconButton(onClick = onRefresh) { Icon(Icons.Outlined.Refresh, t("Refresh")) }
+    val shown = rows.filter { (type.isBlank() || it["Type"] == type) && (findType.isBlank() || it["Find Type"] == findType) }
+    fullItem {
+        if (refs.loading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp))
+        refs.error?.let { ErrorBanner(it, onRefresh) }
+        ChoiceChips(Choices.referenceTypes, type, onType, Modifier.padding(horizontal = 16.dp), allowNone = true)
+        ChoiceChips(Choices.findTypes, findType, onFindType, Modifier.padding(horizontal = 16.dp), allowNone = true)
+    }
+    if (refs.loaded && shown.isEmpty() && refs.error == null) {
+        fullItem { EmptyState("Nothing saved yet", "Saw something good? Share the link, or upload the image or video.", "Save a reference", onNew) }
+    }
+    items(shown, key = { "rf-" + it.id.ifBlank { "row${it.index}" } }) { row ->
+        val files = row["Drive Files"].lines().filter { it.isNotBlank() }
+        val link = row["Link"].ifBlank { files.firstOrNull().orEmpty() }
+        RecordCard(
+            title = row["Title"].ifBlank { row["Link"] },
+            meta = listOf(t(row["Find Type"]), row["Category"], row.by, row["Submitted At"].take(10))
+                .filter { it.isNotBlank() }.joinToString(" · "),
+            body = listOf(row["Notes"], row["Tags"].takeIf { it.isNotBlank() }?.let { "#" + it.replace(", ", " #") }.orEmpty())
+                .filter { it.isNotBlank() }.joinToString("\n"),
+            badge = if (files.isNotEmpty()) t(if (files.size > 1) "{0} files" else "{0} file", files.size) else null,
+            icon = when (row["Type"]) { "Image" -> Icons.Outlined.Image; "Video" -> Icons.Outlined.Videocam; else -> Icons.Outlined.Link },
+            links = listOf(row["Link"]) + files,
+            badge2 = row["Client"].ifBlank { null },
+            footer = {
+                Row {
+                    TextButton(onClick = { onInsight(row) }) { Text(t("Turn into insight")) }
+                    if (canEdit(row)) EditAction { onEdit(row.id) }
                 }
-                if (refs.loading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp))
-                refs.error?.let { ErrorBanner(it, onRefresh) }
-                ChoiceChips(Choices.referenceTypes, type, { type = it }, Modifier.padding(horizontal = 16.dp), allowNone = true)
-            }
-            if (refs.loaded && rows.isEmpty() && refs.error == null) {
-                fullItem { EmptyState("No references yet", "Saw something good? Share the link, or upload the image or video.", "Share a reference", onNew) }
-            }
-            items(rows, key = { it.id.ifBlank { "row${it.index}" } }) { row ->
-                val files = row["Drive Files"].lines().filter { it.isNotBlank() }
-                val link = row["Link"].ifBlank { files.firstOrNull().orEmpty() }
-                RecordCard(
-                    title = row["Title"].ifBlank { row["Link"] },
-                    meta = listOf(row["Category"], row.by, row["Submitted At"].take(10))
-                        .filter { it.isNotBlank() }.joinToString(" · "),
-                    body = listOf(row["Notes"], row["Tags"].takeIf { it.isNotBlank() }?.let { "#" + it.replace(", ", " #") }.orEmpty())
-                        .filter { it.isNotBlank() }.joinToString("\n"),
-                    badge = if (files.isNotEmpty()) t(if (files.size > 1) "{0} files" else "{0} file", files.size) else null,
-                    icon = when (row["Type"]) { "Image" -> Icons.Outlined.Image; "Video" -> Icons.Outlined.Videocam; else -> Icons.Outlined.Link },
-                    links = listOf(row["Link"]) + files,
-                    badge2 = row["Client"].ifBlank { null },
-                    footer = if (canEdit(row)) ({ EditAction { onEdit(row.id) } }) else null,
-                    onClick = if (link.isNotBlank()) ({ openUrl(context, link) }) else null,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp),
-                )
-            }
-        }
-        ExtendedFloatingActionButton(
-            onClick = onNew,
-            icon = { Icon(Icons.Outlined.Add, null) },
-            text = { Text(t("Share a reference")) },
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
+            },
+            onClick = if (link.isNotBlank()) ({ openUrl(context, link) }) else null,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp),
         )
     }
 }
@@ -129,6 +127,7 @@ fun ReferenceFormScreen(
     clients: List<String> = emptyList(),
     /** The reference being edited, or null to share a new one. Uploaded files can't be changed when editing. */
     initial: SheetRow? = null,
+    onPreview: (String, (LinkPreview) -> Unit) -> Unit = { _, _ -> },
     onSubmit: (Map<String, Any?>, List<Uri>) -> Unit,
 ) {
     val context = LocalContext.current
@@ -141,6 +140,8 @@ fun ReferenceFormScreen(
     var tags by rememberSaveable { mutableStateOf(initial?.get("Tags").orEmpty()) }
     var notes by rememberSaveable { mutableStateOf(initial?.get("Notes").orEmpty()) }
     var client by rememberSaveable { mutableStateOf(initial?.get("Client").orEmpty()) }
+    var findType by rememberSaveable { mutableStateOf(initial?.get("Find Type").orEmpty()) }
+    var thumb by rememberSaveable { mutableStateOf("") }
     var media by remember { mutableStateOf(listOf<Uri>()) }
     var tried by rememberSaveable { mutableStateOf(false) }
 
@@ -163,13 +164,22 @@ fun ReferenceFormScreen(
         else -> link.isNotBlank()
     }
 
-    FormPage(if (editing) "Edit reference" else "Share a reference", onBack) {
+    LinkPreviewEffect(link, onPreview) { p ->
+        if (title.isBlank()) title = p.title.take(120)
+        thumb = p.thumbnail
+    }
+
+    FormPage(if (editing) "Edit reference" else "Save a reference", onBack) {
         ClientPicker(clients, client) { client = it }
+        SectionLabel("Find Type")
+        ChoiceChips(Choices.findTypes, findType, { findType = it }, allowNone = true)
+        Spacer(Modifier.height(4.dp))
         SectionLabel("Type")
         ChoiceChips(Choices.referenceTypes, type, { type = it })
         Spacer(Modifier.height(8.dp))
         Field("Link", link, { link = it }, keyboard = KeyboardType.Uri, placeholder = "https://", isError = tried && !valid && !needsMedia,
             supporting = if (needsMedia) "Optional when you upload files" else null)
+        LinkThumbnail(thumb)
         if (editing) {
             if (hasFiles) Hint("Uploaded files stay as they are.")
         } else if (needsMedia) {
@@ -182,6 +192,7 @@ fun ReferenceFormScreen(
         Spacer(Modifier.height(8.dp))
         Field("Tags", tags, { tags = it }, placeholder = "comma separated, e.g. ramadan, b-roll, hook")
         Field("What makes it interesting?", notes, { notes = it }, singleLine = false, minLines = 3)
+        PrivacyHint()
         if (tried && !valid) Text(if (needsMedia) "Choose at least one file or add a link." else "Add the link.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         SubmitButton(if (editing) "Save changes" else if (media.isNotEmpty() && needsMedia) "Upload & save" else "Save reference", submit.busy, submit.progress) {
             tried = true
@@ -189,7 +200,7 @@ fun ReferenceFormScreen(
                 mapOf(
                     "Type" to type, "Title" to title.trim(), "Link" to link.trim(), "Category" to category,
                     "Tags" to tags.split(',').map { it.trim().removePrefix("#") }.filter { it.isNotBlank() }.joinToString(", "),
-                    "Notes" to notes.trim(), "Client" to client,
+                    "Notes" to notes.trim(), "Client" to client, "Find Type" to findType,
                 ),
                 if (needsMedia && !editing) media else emptyList(),
             )

@@ -25,6 +25,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.CollectionsBookmark
 import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.Insights
+import androidx.compose.material.icons.outlined.TravelExplore
+import com.pujakarya.tracker.data.Moments
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.PostAdd
 import androidx.compose.material.icons.outlined.Settings
@@ -75,7 +78,13 @@ fun HomeScreen(
     onShowUpdate: () -> Unit,
     photoBusy: Boolean = false,
     onPhoto: (android.net.Uri) -> Unit = {},
+    onNewInsight: () -> Unit = {},
+    onOpenCalendar: () -> Unit = {},
+    onOpenIdeas: () -> Unit = {},
+    onOpenTools: () -> Unit = {},
+    onOpenInsight: (String) -> Unit = {},
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) onPhoto(uri) }
     val today = LocalDate.now()
     val trendsToday = tabs.getValue(RecordTab.TRENDS).rows.filter { Records.parseDate(it["Spotted Date"]) == today }
@@ -84,7 +93,13 @@ fun HomeScreen(
         val d = Records.parseDate(it["Published Date"]) ?: Records.parseDate(it["Submitted At"])
         d != null && d.year == today.year && d.month == today.month
     }
-    val refsWeek = tabs.getValue(RecordTab.REFERENCES).rows.count { Records.parseDate(it["Submitted At"])?.isAfter(today.minusDays(7)) == true }
+    val insightsWeek = tabs.getValue(RecordTab.INSIGHTS).rows.count { Records.parseDate(it["Submitted At"])?.isAfter(today.minusDays(7)) == true }
+    val nextMoments = Moments.upcoming(tabs.getValue(RecordTab.CALENDAR).rows, today).take(2)
+    val waiting = if (user.role == "Super Admin") tabs.getValue(RecordTab.IDEAS).rows.count { ideaStatus(it) == "New" } else 0
+    // New Radar items tagged to a client in the last 7 days: finds, saved references and insights.
+    val forClients = listOf(RecordTab.TRENDS, RecordTab.REFERENCES, RecordTab.INSIGHTS).flatMap { tab ->
+        tabs.getValue(tab).rows.filter { it["Client"].isNotBlank() && Records.parseDate(it["Submitted At"])?.isAfter(today.minusDays(7)) == true }.map { tab to it }
+    }.sortedByDescending { it.second["Submitted At"] }.take(5)
 
     AdaptiveList {
         fullItem {
@@ -139,6 +154,34 @@ fun HomeScreen(
             }
         }
         fullItem { QuotaCard(quota, Modifier.padding(horizontal = 16.dp, vertical = 6.dp), onAdd = onNewIdea) }
+        if (nextMoments.isNotEmpty()) {
+            fullItem {
+                Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SectionLabel("Coming up", Modifier.weight(1f))
+                    TextButton(onClick = onOpenCalendar) { Text(t("Calendar")) }
+                }
+            }
+            items(nextMoments.size) { i ->
+                MomentCard(nextMoments[i], today, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), onClick = onOpenCalendar)
+            }
+        }
+        if (waiting > 0) {
+            fullItem {
+                Surface(
+                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clickable(onClick = onOpenIdeas),
+                ) {
+                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.Lightbulb, null)
+                        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                            Text(t(if (waiting == 1) "{0} idea is waiting for you" else "{0} ideas are waiting for you", waiting), style = MaterialTheme.typography.titleSmall)
+                            Text(t("Tick the good ones in Ideas and tap Confirm"), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
+        }
         if (user.isAdmin) {
             fullItem {
                 Surface(
@@ -165,20 +208,40 @@ fun HomeScreen(
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Stat(t("Content this month"), contentMonth, Modifier.weight(1f))
-                Stat(t("References · 7 days"), refsWeek, Modifier.weight(1f))
+                Stat(t("Insights · 7 days"), insightsWeek, Modifier.weight(1f))
             }
         }
         fullItem { SectionLabel("Quick add", Modifier.padding(horizontal = 20.dp)) }
         fullItem {
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Action(t("Log published content"), Icons.Outlined.PostAdd, Modifier.weight(1f), onNewContent)
-                    Action(t("Share a reference"), Icons.Outlined.CollectionsBookmark, Modifier.weight(1f), onNewReference)
+                    Action(t("Log today's trend"), Icons.Outlined.Bolt, Modifier.weight(1f), onNewTrend)
+                    Action(t("Save a reference"), Icons.Outlined.CollectionsBookmark, Modifier.weight(1f), onNewReference)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Action(t("Write an insight"), Icons.Outlined.Insights, Modifier.weight(1f), onNewInsight)
                     Action(t("Pitch an idea"), Icons.Outlined.Lightbulb, Modifier.weight(1f), onNewIdea)
-                    Action(t("Log today's trend"), Icons.Outlined.Bolt, Modifier.weight(1f), onNewTrend)
                 }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Action(t("Log published content"), Icons.Outlined.PostAdd, Modifier.weight(1f), onNewContent)
+                    Action(t("Research tools"), Icons.Outlined.TravelExplore, Modifier.weight(1f), onOpenTools)
+                }
+            }
+        }
+        if (forClients.isNotEmpty()) {
+            fullItem { SectionLabel("New for clients", Modifier.padding(horizontal = 20.dp)) }
+            items(forClients.size) { i ->
+                val (tab, r) = forClients[i]
+                val link = r["Link"].ifBlank { r["Source Links"].lines().firstOrNull().orEmpty() }
+                RecordCard(
+                    title = r["Topic"].ifBlank { r["Title"] }.ifBlank { r["Link"] },
+                    meta = listOf(t(if (tab == RecordTab.TRENDS) "Team find" else if (tab == RecordTab.INSIGHTS) "Insight" else "Saved"), r.by, r["Submitted At"].take(10))
+                        .filter { it.isNotBlank() }.joinToString(" · "),
+                    badge2 = r["Client"],
+                    icon = when (tab) { RecordTab.TRENDS -> Icons.AutoMirrored.Outlined.TrendingUp; RecordTab.INSIGHTS -> Icons.Outlined.Insights; else -> Icons.Outlined.CollectionsBookmark },
+                    onClick = if (tab == RecordTab.INSIGHTS) ({ onOpenInsight(r.id) }) else link.takeIf { it.isNotBlank() }?.let { url -> { openUrl(context, url) } },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp),
+                )
             }
         }
         fullItem {
