@@ -46,6 +46,7 @@ jobs:
           PUJAKARYA_KEY_ALIAS: ${{ secrets.PUJAKARYA_KEY_ALIAS }}
           PUJAKARYA_KEY_PASSWORD: ${{ secrets.PUJAKARYA_KEY_PASSWORD }}
           PUJAKARYA_BACKEND_URL: ${{ vars.PUJAKARYA_BACKEND_URL }}
+          PUJAKARYA_PORTAL_URL: ${{ vars.PUJAKARYA_PORTAL_URL }}
         run: ./gradlew --no-daemon assembleRelease -PappVersionName=${{ steps.version.outputs.name }}
 
       - name: Verify signature

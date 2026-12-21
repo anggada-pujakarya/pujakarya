@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#4A6274">
+  <meta name="description" content="Portal Klien PUJAKARYA: hasil konten, insight, ide, dan kalender brand Anda.">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; img-src 'self' data: https://*.googleusercontent.com https://*.gstatic.com; font-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <title>PUJAKARYA · Portal Klien</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" href="icons/favicon.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="preload" href="fonts/fraunces_semibold.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/garuda_regular.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script src="config.js"></script>
+  <script src="app.js" defer></script>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body>
+  <a class="skip" href="#main" data-i18n="Skip to content">Langsung ke isi</a>
+
+  <header class="top">
+    <div class="top-inner">
+      <div class="brand">
+        <span class="wordmark">PUJAKARYA</span>
+        <span class="brand-sub" data-i18n="Client Portal">Portal Klien</span>
+      </div>
+      <div class="top-actions">
+        <button type="button" class="lang" id="lang" aria-label="Bahasa / Language">EN</button>
+        <button type="button" class="ghost hidden" id="signout" data-i18n="Sign Out">Keluar</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- Shown while the page checks a saved session -->
+    <section id="loading" class="center-card" aria-live="polite">
+      <div class="spinner" aria-hidden="true"></div>
+      <p data-i18n="Loading your view…">Memuat tampilan Anda…</p>
+    </section>
+
+    <!-- Sign in -->
+    <section id="signin" class="center-card hidden">
+      <h1 class="display" data-i18n="Hello! Let's see how your brand is doing.">Halo! Yuk, lihat perkembangan brand Anda.</h1>
+      <p class="lead" data-i18n="Sign in with the Google account PUJAKARYA registered for your brand.">Masuk dengan akun Google yang didaftarkan PUJAKARYA untuk brand Anda.</p>
+      <div id="gsi-button" class="gsi"></div>
+      <p class="error hidden" id="signin-error" role="alert"></p>
+      <p class="fine" data-i18n="We only read your name and email to check that you're on the list.">Kami hanya membaca nama dan email Anda untuk memastikan Anda terdaftar.</p>
+    </section>
+
+    <!-- Portal not set up yet -->
+    <section id="setup" class="center-card hidden">
+      <h1 class="display" data-i18n="Almost ready">Sebentar lagi siap</h1>
+      <p class="lead" data-i18n="This portal isn't connected yet. PUJAKARYA will send you the link once it's ready.">Portal ini belum tersambung. PUJAKARYA akan mengirim tautannya begitu siap.</p>
+    </section>
+
+    <!-- The client's view -->
+    <section id="portal" class="hidden">
+      <div class="hero">
+        <div class="hero-inner">
+          <p class="eyebrow" id="hello"></p>
+          <h1 class="client-name" id="client-name"></h1>
+          <p class="client-meta" id="client-meta"></p>
+          <div id="picker" class="picker hidden">
+            <label for="client-select" data-i18n="View As Client">Lihat Sebagai Klien</label>
+            <select id="client-select"></select>
+            <span class="fine" data-i18n="Admins see exactly what this client sees.">Admin melihat persis apa yang dilihat klien ini.</span>
+          </div>
+        </div>
+      </div>
+
+      <nav class="tabs" aria-label="Bagian" id="tabs">
+        <a href="#brief" data-i18n="This Week">Minggu Ini</a>
+        <a href="#results" data-i18n="Results">Hasil</a>
+        <a href="#insights" data-i18n="Insights">Insight</a>
+        <a href="#ideas" data-i18n="Ideas">Ide</a>
+        <a href="#calendar" data-i18n="Calendar">Kalender</a>
+      </nav>
+
+      <div class="content" id="content">
+        <section id="brief" class="block">
+          <h2 data-i18n="This Week">Minggu Ini</h2>
+          <p class="summary" id="brief-summary"></p>
+          <div class="tiles" id="brief-tiles"></div>
+          <div id="brief-new"></div>
+        </section>
+
+        <section id="results" class="block">
+          <h2 data-i18n="Results">Hasil</h2>
+          <div class="tiles" id="result-tiles"></div>
+          <p class="fine" id="result-note"></p>
+          <h3 data-i18n="Best Posts">Konten Terbaik</h3>
+          <div class="cards" id="best"></div>
+          <h3 data-i18n="All Published Content">Semua Konten Terbit</h3>
+          <div class="list" id="all-content"></div>
+        </section>
+
+        <section id="insights" class="block">
+          <h2 data-i18n="Insights">Insight</h2>
+          <p class="section-sub" data-i18n="What we noticed about your market, what it means, and how we'll test it.">Apa yang kami temukan tentang pasar Anda, artinya, dan cara kami mengujinya.</p>
+          <div class="cards" id="insight-list"></div>
+        </section>
+
+        <section id="ideas" class="block">
+          <h2 data-i18n="Ideas">Ide</h2>
+          <p class="section-sub" data-i18n="Ideas we've prepared for your brand, and where each one stands.">Ide yang kami siapkan untuk brand Anda, dan sampai mana prosesnya.</p>
+          <div class="cards" id="idea-list"></div>
+        </section>
+
+        <section id="calendar" class="block">
+          <h2 data-i18n="Calendar">Kalender</h2>
+          <p class="section-sub" data-i18n="Indonesian moments to plan around, plus your brand's own dates.">Momen di Indonesia untuk perencanaan, plus tanggal khusus brand Anda.</p>
+          <div id="calendar-list"></div>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <p data-i18n="From the PUJAKARYA team. Numbers update each time you open this page.">Dari tim PUJAKARYA. Angka diperbarui setiap kali Anda membuka halaman ini.</p>
+    <p class="fine" data-i18n="We never show names or contact details of members of the public.">Kami tidak pernah menampilkan nama atau kontak warga yang kami amati.</p>
+  </footer>
+</body>
+</html>

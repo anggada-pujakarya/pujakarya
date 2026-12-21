@@ -9,6 +9,7 @@ It takes about 30–45 minutes the first time.
 | Backend that writes to the Sheet / Drive | Google Apps Script, bound to the Sheet | Free |
 | "Sign in with Google" | Google Cloud project with one OAuth client | Free |
 | APK builds, releases and in-app updates | GitHub Actions + GitHub Releases (public repo) | Free |
+| Client portal (web) | GitHub Pages (public repo) | Free |
 | Daily reminder notifications | On the phone (Android WorkManager) | Free |
 
 ---
@@ -49,6 +50,7 @@ with them as **Viewer** (or with your Google Workspace domain).
    | `BACKUP_KEEP` | *(optional)* how many daily backups to keep, default `30` |
    | `ALLOWED_GOOGLE_DOMAINS` | *(optional)* e.g. your company domain: anyone signing in with Google on that domain is added automatically as an Employee |
    | `ANDROID_CLIENT_ID` | *(optional, recommended)* the Android OAuth client ID from step 4 |
+   | `WEB_CLIENT_ID` | *(for the client portal)* the Web OAuth client ID from step 4b |
    | `PHOTOS_FOLDER_ID` | *(optional)* Drive folder for profile photos. If empty, a folder *PUJAKARYA Profile Photos* is made on first use |
    | `YOUTUBE_API_KEY` | *(optional)* a free YouTube Data API key, to add YouTube's most popular videos in Indonesia to the Inspiration feed |
    | `EDIT_WINDOW_HOURS` | *(optional)* defaults to `48`: how long employees can edit their own entries after sending them (ideas only while still *New*) |
@@ -156,6 +158,7 @@ so pick it once and keep it (if you rename a client, change the *Client* column 
   what, budgets, references and trends) are never sent to them.
 - To pause a client, set **Active** to `FALSE` in the Clients tab (or in their Users row). They are signed out on their
   next request.
+- Clients read all of this on the **client portal** (step 8). In the app, a client only sees a button that opens it.
 
 ## 4. Google Sign-In (Google Cloud, free)
 
@@ -174,6 +177,17 @@ Only needed for the "Sign in with Google" button. Employee ID + password works w
 
 > Debug builds from CI are signed with a throwaway key, so Google sign-in only works in **release** builds,
 > unless you add a second Android client with the debug SHA-1 and package `com.pujakarya.tracker.debug`.
+
+## 4b. Google Sign-In for the client portal (web)
+
+1. Same Google Cloud project → **APIs & Services → Credentials → Create credentials → OAuth client ID → Web application**,
+   name *PUJAKARYA Portal*.
+   - **Authorized JavaScript origins**: `https://anggada-pujakarya.github.io` (add `https://portal.pujakarya.net` too
+     if you set up the custom domain in step 8). No redirect URIs are needed.
+2. Copy its client ID (`…apps.googleusercontent.com`) into the script property **`WEB_CLIENT_ID`**, then deploy a new version
+   of the script (step 2). Web sign-in stays off until this is set, and the backend accepts only sign-ins made for this ID.
+3. **OAuth consent screen → Publish app** (status *In production*), so every client's Google account can sign in, not only
+   test users. With only `openid`, `email` and `profile`, publishing needs no Google review.
 
 ## 5. Signing key and GitHub settings
 
@@ -202,6 +216,8 @@ In GitHub: **repo → Settings → Secrets and variables → Actions**
 | Name | Value |
 |---|---|
 | `PUJAKARYA_BACKEND_URL` | the Apps Script `/exec` URL from step 2 |
+| `PORTAL_GOOGLE_CLIENT_ID` | the Web client ID from step 4b (turns on the portal workflow) |
+| `PUJAKARYA_PORTAL_URL` | *(optional)* the portal address if you use a custom domain, e.g. `https://portal.pujakarya.net/`; the app's portal buttons use `https://anggada-pujakarya.github.io/pujakarya/` otherwise |
 
 The backend URL ends up inside the public APK. That's fine: it does nothing without a valid sign-in.
 
@@ -294,3 +310,23 @@ Instant push would need Firebase Cloud Messaging (also free); this version avoid
 | "App not installed" during an update | The new APK was signed with a different key. Use the same keystore secrets. |
 | No **Edit** button on an entry | Employees can edit only their own entries, for 48 hours (`EDIT_WINDOW_HOURS`); ideas only while still *New*. Admins can edit any entry. |
 | A client sees "not linked to a client yet" | Add their email to that client's *Contact Emails* (and check the client is *Active*), or set their Users row's *Client* column. |
+
+## 8. Client portal (GitHub Pages, free)
+
+The portal is the `portal/` folder: plain HTML, CSS and JavaScript, Indonesian first with an English switch, and it
+installs to a phone's home screen like an app. Clients sign in with Google and see their brand only: this week's brief,
+results with engagement rate and best posts, the insights and ideas you shared (rejected ideas never show), and the Calendar
+with countdowns. Super Admins and Admins can open it too and pick any active client under **Lihat Sebagai Klien**.
+
+1. Finish step 4b (Web client ID in `WEB_CLIENT_ID`, new script version, consent screen published).
+2. GitHub → **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+3. GitHub → **Settings → Secrets and variables → Actions → Variables**: add `PORTAL_GOOGLE_CLIENT_ID` (step 5 table).
+4. **Actions → Client portal → Run workflow**. It also runs on every change to `portal/` on `main`.
+   The portal is then at `https://anggada-pujakarya.github.io/pujakarya/`.
+5. Send that link to each client contact (their Google email must be in the client's *Contact Emails*).
+6. *(Optional)* Custom domain: in your DNS add `CNAME portal → anggada-pujakarya.github.io`, then **Settings → Pages →
+   Custom domain**: `portal.pujakarya.net` and tick **Enforce HTTPS**. Add that origin to the Web client (step 4b) and set
+   `PUJAKARYA_PORTAL_URL`.
+
+The workflow writes `portal/config.js` from the two repository variables; the copy in the repo stays empty. The portal only
+talks to an Apps Script `/exec` address, so a changed link can't send anyone's sign-in elsewhere.

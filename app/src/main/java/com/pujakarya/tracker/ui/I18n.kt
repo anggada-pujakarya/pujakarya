@@ -249,10 +249,11 @@ object I18n {
         "No longer shared." to "Tidak dibagikan lagi.",
         "Pick a client (Edit) to share this idea." to "Pilih klien (Ubah) supaya ide ini bisa dibagikan.",
         "Hi, {0}!" to "Halo, {0}!",
-        "Your PUJAKARYA client view for {0} is on its way to the web. We'll send you the link soon." to
-            "Tampilan klien PUJAKARYA untuk {0} sedang disiapkan di web. Tautannya segera kami kirim.",
-        "Your client view is on its way to the web. We'll send you the link soon." to
-            "Tampilan klien Anda sedang disiapkan di web. Tautannya segera kami kirim.",
+        "Your PUJAKARYA view for {0} lives on the web: results, insights, ideas and dates in one page." to
+            "Tampilan PUJAKARYA untuk {0} ada di web: hasil, insight, ide, dan tanggal penting dalam satu halaman.",
+        "Your client view lives on the web: results, insights, ideas and dates in one page." to
+            "Tampilan klien Anda ada di web: hasil, insight, ide, dan tanggal penting dalam satu halaman.",
+        "Open Client Portal" to "Buka Portal Klien",
         "This app is where the PUJAKARYA team works, so there's nothing to manage here." to
             "Aplikasi ini tempat tim PUJAKARYA bekerja, jadi tidak ada yang perlu Anda atur di sini.",
 

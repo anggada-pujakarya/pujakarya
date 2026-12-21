@@ -14,4 +14,10 @@
   the app's `Access` object only mirrors them to hide buttons.
 - **Wording.** Form labels in Title Case in English and Indonesian (`ui/I18n.kt` holds the Indonesian); casual, upbeat prompts;
   "Long-form"/"Short-form". Every new user-facing string gets an Indonesian translation.
+- **Client portal (`portal/`).** Plain HTML/CSS/JS with no build step and no third-party code except Google Identity Services.
+  Put Sheet values on the page with `textContent` only and turn into links only http(s) addresses. The backend URL comes
+  only from `config.js` (written by `pages.yml`) and must match the Apps Script pattern in `app.js`: never read it from the
+  page address, a query string or storage. Portal data comes from the `portal` action, which uses `CLIENT_VIEW`.
+- **Tech first.** Most clients are tech and lifestyle brands, then FMCG: order tools, tags and examples that way.
+  Section names, chips and tags are written with every word capitalized in English and Indonesian.
 - **Checks.** `./gradlew testDebugUnitTest assembleDebug` (CI runs these plus `assembleRelease` on every push).

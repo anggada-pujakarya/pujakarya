@@ -14,6 +14,8 @@
  *   IDEAS_FOLDER_ID         optional, idea attachments (falls back to the folders above)
  *   ALLOWED_GOOGLE_DOMAINS  optional, e.g. "pujakarya.net": Google accounts on these domains are let in automatically
  *   ANDROID_CLIENT_ID       optional, the Android OAuth client ID; when set, Google tokens from other apps are refused
+ *   WEB_CLIENT_ID           optional, the Web OAuth client ID of the client portal (GitHub Pages). Google sign-in from the
+ *                           web works only when it is set, and only with ID tokens issued to exactly this client ID.
  *   DAILY_IDEA_QUOTA        optional, default 5
  *   BACKUP_FOLDER_ID        optional, Drive folder for the daily copy of this Sheet (menu: PUJAKARYA → Turn on daily backup)
  *   BACKUP_KEEP             optional, how many daily backups to keep, default 30
@@ -27,6 +29,10 @@
  * Roles (Users tab, Role column): Super Admin (also everyone in SUPER_ADMINS), Admin, Employee, Client.
  * A Client sees only their own brand (Users → Client column, or their email in the Clients tab's Contact Emails):
  * its published content and results, ideas and insights a Super Admin shared with them, and the calendar. Never anything else.
+ *
+ * Clients read their view on the web portal (portal/ in the repo, served by GitHub Pages): one 'portal' call returns
+ * their brand, published content and results, shared ideas and insights, and upcoming dates. Super Admins and Admins
+ * can open the portal too and pick a client to see exactly what that client sees.
  *
  * The team flow: Spot (Radar: Inspiration feed, Team Finds = Trends tab, Saved = References tab, Calendar), Understand
  * (Insights tab: what we saw, what it means, the test to run), Propose (Ideas, linked to an insight), Make (Content),
@@ -126,6 +132,7 @@ function handle_(req) {
     case 'setPhoto': return setPhoto_(user, req);
     case 'photo': return photo_(req);
     case 'people': return people_();
+    case 'portal': return portal_(user, req);
     case 'inspiration': return inspiration_(req);
   }
   throw fail_('Unknown action: ' + req.action, 'bad_request');
@@ -444,7 +451,7 @@ function roleOf_(u) {
 function isAdminRole_(role) { return role === 'Super Admin' || role === 'Admin'; }
 
 /** What a signed-in client may call. Everything else is for the team. */
-var CLIENT_ACTIONS = ['me', 'logout', 'changePassword', 'list', 'topics'];
+var CLIENT_ACTIONS = ['me', 'logout', 'changePassword', 'list', 'topics', 'portal'];
 
 /** Who may add rows to each tab. */
 var APPEND_ROLES = {
@@ -576,15 +583,46 @@ function loginPassword_(req) {
   return { token: token, user: publicUser_(u), quota: quotaFor_(u, today_()) };
 }
 
+/**
+ * Google sign-in. The Android app sends an access token (checked against ANDROID_CLIENT_ID when set); the client portal
+ * sends an ID token from Google Identity Services, accepted only when its audience is WEB_CLIENT_ID.
+ */
 function loginGoogle_(req) {
-  var res = UrlFetchApp.fetch('https://oauth2.googleapis.com/tokeninfo?access_token=' + encodeURIComponent(req.accessToken || ''), { muteHttpExceptions: true });
-  if (res.getResponseCode() !== 200) throw fail_('Google sign-in could not be verified. Try again.', 'bad_credentials');
-  var info = JSON.parse(res.getContentText());
+  var info, name;
+  if (req.idToken) {
+    var webId = prop_('WEB_CLIENT_ID');
+    if (!webId) throw fail_('Web sign-in isn\'t set up yet. Ask PUJAKARYA.', 'forbidden');
+    var res = UrlFetchApp.fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(req.idToken), { muteHttpExceptions: true });
+    if (res.getResponseCode() !== 200) throw fail_('Google sign-in could not be verified. Try again.', 'bad_credentials');
+    info = JSON.parse(res.getContentText());
+    if (info.aud !== webId) throw fail_('Sign-in came from an unknown site.', 'bad_credentials');
+    if (info.iss !== 'accounts.google.com' && info.iss !== 'https://accounts.google.com') throw fail_('Sign-in came from an unknown issuer.', 'bad_credentials');
+    if (!(Number(info.exp) * 1000 > Date.now())) throw fail_('Google sign-in expired. Try again.', 'bad_credentials');
+    name = function () { return info.name; };
+  } else {
+    var res2 = UrlFetchApp.fetch('https://oauth2.googleapis.com/tokeninfo?access_token=' + encodeURIComponent(req.accessToken || ''), { muteHttpExceptions: true });
+    if (res2.getResponseCode() !== 200) throw fail_('Google sign-in could not be verified. Try again.', 'bad_credentials');
+    info = JSON.parse(res2.getContentText());
+    var clientId = prop_('ANDROID_CLIENT_ID');
+    if (clientId && info.azp !== clientId && info.aud !== clientId) throw fail_('Sign-in came from an unknown app.', 'bad_credentials');
+    name = function () {
+      var who = UrlFetchApp.fetch('https://openidconnect.googleapis.com/v1/userinfo',
+        { headers: { Authorization: 'Bearer ' + req.accessToken }, muteHttpExceptions: true });
+      return who.getResponseCode() === 200 ? JSON.parse(who.getContentText()).name : '';
+    };
+  }
   var email = String(info.email || '').toLowerCase();
   if (!email || String(info.email_verified) !== 'true') throw fail_('Your Google account has no verified email.', 'bad_credentials');
-  var clientId = prop_('ANDROID_CLIENT_ID');
-  if (clientId && info.azp !== clientId && info.aud !== clientId) throw fail_('Sign-in came from an unknown app.', 'bad_credentials');
+  var u = userForGoogle_(email, name);
+  var token = createSession_(u);
+  return { token: token, user: publicUser_(u), quota: quotaFor_(u, today_()) };
+}
 
+/**
+ * The Users row for a verified Google [email]. Super Admins, allowed domains and clients' contact emails get a row the
+ * first time ([name] is asked for the display name only then); anyone else must be added by an admin.
+ */
+function userForGoogle_(email, name) {
   var u = findUser_(email);
   var domain = email.split('@')[1];
   var staffOk = superAdmins_().indexOf(email) >= 0 || list_csv_(prop_('ALLOWED_GOOGLE_DOMAINS')).indexOf(domain) >= 0;
@@ -592,19 +630,15 @@ function loginGoogle_(req) {
   if (!u) {
     if (!staffOk && !asClient) throw fail_(email + ' is not registered. Ask an admin to add you in the Users tab.', 'forbidden');
     var role = superAdmins_().indexOf(email) >= 0 ? 'Super Admin' : (asClient ? 'Client' : 'Employee');
-    var name = email.split('@')[0];
-    var who = UrlFetchApp.fetch('https://openidconnect.googleapis.com/v1/userinfo',
-      { headers: { Authorization: 'Bearer ' + req.accessToken }, muteHttpExceptions: true });
-    if (who.getResponseCode() === 200) name = JSON.parse(who.getContentText()).name || name;
     var t = readTable_(USERS);
-    var fresh = { 'Name': name, 'Email': email, 'Role': role, 'Active': 'TRUE', 'Created At': now_(), 'Client': asClient ? asClient.name : '' };
-    t.sheet.appendRow(t.header.map(function (h) { return fresh[h] || ''; }));
+    var fresh = { 'Name': String(name() || '').trim() || email.split('@')[0], 'Email': email, 'Role': role, 'Active': 'TRUE',
+      'Created At': now_(), 'Client': asClient ? asClient.name : '' };
+    t.sheet.appendRow(t.header.map(function (h) { return cellValue_(fresh[h] || ''); }));
     u = findUser_(email);
   }
   if (!isActive_(u)) throw fail_('This account is disabled. Ask an admin.', 'forbidden');
   checkClientAccess_(u);
-  var token = createSession_(u);
-  return { token: token, user: publicUser_(u), quota: quotaFor_(u, today_()) };
+  return u;
 }
 
 function changePassword_(u, req) {
@@ -665,7 +699,8 @@ function clientRows_(tab, name) {
   var all = t.rows.filter(function (r) { return r.join('') !== ''; }).map(function (r) { return rowObject_(t.header, r); });
   var keep;
   if (tab === 'Content') keep = function (o) { return sameText_(o['Client'], name); };
-  else if (tab === 'Ideas' || tab === 'Insights') keep = function (o) { return sameText_(o['Client'], name) && truthy_(o['Shared With Client']); };
+  else if (tab === 'Ideas') keep = function (o) { return sameText_(o['Client'], name) && truthy_(o['Shared With Client']) && o['Status'] !== 'Rejected'; };
+  else if (tab === 'Insights') keep = function (o) { return sameText_(o['Client'], name) && truthy_(o['Shared With Client']); };
   else if (tab === 'Calendar') keep = function (o) { return !/^(false|no|n|0)$/i.test(String(o['Active'] || '').trim()) && (!String(o['Client'] || '').trim() || sameText_(o['Client'], name)); };
   else if (tab === 'Clients') keep = function (o) { return sameText_(o['Name'], name); };
   else if (tab === 'Performance') {
@@ -690,6 +725,56 @@ function list_(u, req) {
   var rows = t.rows.slice(-limit).filter(function (r) { return r.join('') !== ''; }).map(function (r) { return rowObject_(t.header, r); });
   rows.reverse();
   return { rows: rows };
+}
+
+// --------------------------------------------------------------------------- Client portal
+
+/** Names of the active clients, for the admins' "view as" picker on the portal. */
+function activeClientNames_() {
+  var t = readTable_('Clients');
+  return t.rows.map(function (r) { return rowObject_(t.header, r); })
+    .filter(function (o) { return String(o['Name'] || '').trim() && !/^(false|no|n|0)$/i.test(String(o['Active'] || '').trim()); })
+    .map(function (o) { return String(o['Name']).trim(); })
+    .sort(function (a, b) { return a.toLowerCase() < b.toLowerCase() ? -1 : (a.toLowerCase() > b.toLowerCase() ? 1 : 0); });
+}
+
+/**
+ * Everything the client portal shows, in one call. A Client gets their own brand. Super Admins and Admins pass
+ * req.client to see a client's view exactly as that client does (without it, they get the list of clients).
+ * Employees use the app. Only CLIENT_VIEW columns leave the backend: no notes, no contact emails, no team names.
+ */
+function portal_(u, req) {
+  var role = roleOf_(u), name, names;
+  var me = { name: u['Name'] || String(u['Email'] || '').split('@')[0], role: role };
+  if (role === 'Client') {
+    var c = clientOf_(u);
+    name = c && c.name;
+  } else if (isAdminRole_(role)) {
+    names = activeClientNames_();
+    var wanted = String(req.client || '').trim();
+    if (!wanted) return { user: me, clients: names, today: today_() };
+    name = names.filter(function (n) { return sameText_(n, wanted); })[0];
+    if (!name) throw fail_('No active client is called ' + wanted + '.', 'not_found');
+  } else {
+    throw fail_('The client portal is for our clients. The team works in the PUJAKARYA app.', 'forbidden');
+  }
+  var today = today_();
+  var out = {
+    user: me,
+    today: today,
+    topics: topics_().topics,
+    client: clientRows_('Clients', name)[0] || { Name: name },
+    content: clientRows_('Content', name),
+    performance: clientRows_('Performance', name),
+    ideas: clientRows_('Ideas', name),
+    insights: clientRows_('Insights', name),
+    calendar: clientRows_('Calendar', name).filter(function (o) {
+      var end = cellDate_(o['End Date']) || cellDate_(o['Date']);
+      return end && end >= today;
+    }).sort(function (a, b) { return cellDate_(a['Date']) < cellDate_(b['Date']) ? -1 : 1; }).slice(0, 120)
+  };
+  if (names) out.clients = names;
+  return out;
 }
 
 function append_(u, req) {
