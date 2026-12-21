@@ -1,6 +1,17 @@
 package com.pujakarya.tracker.ui.screens
 
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -8,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ContentCopy
@@ -40,7 +50,6 @@ import com.pujakarya.tracker.data.ResearchTools
 import com.pujakarya.tracker.data.SheetRow
 import com.pujakarya.tracker.ui.InspirationState
 import com.pujakarya.tracker.ui.TabData
-import com.pujakarya.tracker.ui.components.ChoiceChips
 import com.pujakarya.tracker.ui.components.RecordCard
 import com.pujakarya.tracker.ui.components.ScreenHeader
 import com.pujakarya.tracker.ui.components.SectionLabel
@@ -50,16 +59,27 @@ import java.time.LocalDate
 /** The Radar's views, in order. Team Finds is today's Trends tab and Saved is today's References tab. */
 val RADAR_VIEWS = listOf("Team Finds", "Inspiration", "Saved", "Insights", "Calendar", "Tools")
 
-/** Links for one client: their competitors' ads, search interest side by side, halal check and news. */
+/**
+ * Links for one client: their ads and competitors' ads, search interest side by side and news, then the official checks
+ * that fit their category (TKDN and Postel for tech, BPOM and halal for FMCG; halal when the category says neither).
+ */
 fun clientTools(client: SheetRow): List<ResearchTool> {
     val name = client["Name"]
     val rivals = ResearchTools.names(client["Competitors"])
+    val tech = ResearchTools.isTech(client["Category"])
+    val fmcg = ResearchTools.isFmcg(client["Category"])
     return buildList {
-        add(ResearchTool(t("{0} ads", name), t("What {0} runs on Facebook and Instagram", name), ResearchTools.metaAds(name)))
-        rivals.take(5).forEach { r -> add(ResearchTool(t("{0} ads", r), t("Competitor ads in the Meta Ad Library"), ResearchTools.metaAds(r))) }
-        if (rivals.isNotEmpty()) add(ResearchTool(t("Search interest"), t("{0} against its competitors on Google Trends Indonesia", name), ResearchTools.compareTrends(listOf(name) + rivals)))
-        add(ResearchTool(t("{0} in the news", name), t("Google News Indonesia"), ResearchTools.news(name)))
-        add(ResearchTool(t("Halal check"), t("Halal certificates under {0} (BPJPH)", name), ResearchTools.halal(name)))
+        add(ResearchTool(t("{0} Ads", name), t("What {0} runs on Facebook and Instagram", name), ResearchTools.metaAds(name)))
+        if (tech) {
+            add(ResearchTool("Cek TKDN", t("Search {0}'s products by brand or company name (Kemenperin)", name), ResearchTools.tool("Cek TKDN").url))
+            add(ResearchTool("Cek Sertifikat Postel", t("Search {0}'s devices by brand; new models often show up before launch (SDPPI)", name),
+                ResearchTools.tool("Cek Sertifikat Postel").url))
+        }
+        rivals.take(5).forEach { r -> add(ResearchTool(t("{0} Ads", r), t("Competitor ads in the Meta Ad Library"), ResearchTools.metaAds(r))) }
+        if (rivals.isNotEmpty()) add(ResearchTool(t("Search Interest"), t("{0} against its competitors on Google Trends Indonesia", name), ResearchTools.compareTrends(listOf(name) + rivals)))
+        add(ResearchTool(t("{0} News", name), t("Google News Indonesia"), ResearchTools.news(name)))
+        if (fmcg) add(ResearchTools.tool("Cek BPOM"))
+        if (fmcg || !tech) add(ResearchTool(t("Halal Check"), t("Halal certificates under {0} (BPJPH)", name), ResearchTools.halal(name)))
     }
 }
 
@@ -125,6 +145,7 @@ fun RadarScreen(
     onCopyForClaude: (String?) -> Unit,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var client by rememberSaveable { mutableStateOf("") }
     var day by rememberSaveable { mutableStateOf(Records.today()) }
     var region by rememberSaveable { mutableStateOf("") }
@@ -132,61 +153,91 @@ fun RadarScreen(
     var refType by rememberSaveable { mutableStateOf("") }
     var findType by rememberSaveable { mutableStateOf("") }
     val today = LocalDate.now()
-    LaunchedEffect(view) { if (view == "Inspiration" && inspiration.feed == null) onLoadInspiration(false) }
     fun rows(tab: RecordTab) = tabs.getValue(tab).rows.filter { client.isBlank() || it["Client"].equals(client, ignoreCase = true) }
     val clientRow = client.takeIf { it.isNotBlank() }?.let { c -> tabs.getValue(RecordTab.CLIENTS).rows.firstOrNull { it["Name"].equals(c, ignoreCase = true) } }
     val tabOf = mapOf("Team Finds" to RecordTab.TRENDS, "Saved" to RecordTab.REFERENCES, "Insights" to RecordTab.INSIGHTS, "Calendar" to RecordTab.CALENDAR)
 
+    // One page per view: swipe left or right to move between them, or tap a chip. Each view keeps its scroll position.
+    val pager = rememberPagerState(initialPage = RADAR_VIEWS.indexOf(view).coerceAtLeast(0)) { RADAR_VIEWS.size }
+    val lists = RADAR_VIEWS.map { rememberLazyGridState() }
+    val chipRow = rememberLazyListState()
+    val showing = RADAR_VIEWS[pager.currentPage]
+    // A chip tap, or Home opening a view, moves the pages there…
+    LaunchedEffect(view) {
+        val i = RADAR_VIEWS.indexOf(view).coerceAtLeast(0)
+        if (pager.currentPage != i) pager.animateScrollToPage(i)
+    }
+    // …and a swipe tells the app which view is showing.
+    LaunchedEffect(pager.settledPage) { onView(RADAR_VIEWS[pager.settledPage]) }
+    // Keep the chip of the view on screen visible (Tools sits off the edge on phones).
+    LaunchedEffect(pager.currentPage) { chipRow.animateScrollToItem((pager.currentPage - 1).coerceAtLeast(0)) }
+    LaunchedEffect(showing) { if (showing == "Inspiration" && inspiration.feed == null) onLoadInspiration(false) }
+
     Box(Modifier.fillMaxSize()) {
-        AdaptiveList {
-            fullItem {
-                ScreenHeader("Radar", "Spot it, save it, make sense of it.") {
-                    IconButton(onClick = { if (view == "Inspiration") onLoadInspiration(true) else tabOf[view]?.let(onRefresh) }) {
-                        Icon(Icons.Outlined.Refresh, t("Refresh"))
-                    }
+        Column(Modifier.fillMaxSize()) {
+            ScreenHeader("Radar", "Spot it, save it, make sense of it.") {
+                IconButton(onClick = { if (showing == "Inspiration") onLoadInspiration(true) else tabOf[showing]?.let(onRefresh) }) {
+                    Icon(Icons.Outlined.Refresh, t("Refresh"))
                 }
-                Row(
-                    Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    RADAR_VIEWS.forEach { v ->
+            }
+            LazyRow(
+                state = chipRow,
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                itemsIndexed(RADAR_VIEWS, key = { _, v -> v }) { i, v ->
+                    FilterChip(
+                        selected = v == showing, onClick = { onView(v); if (view == v) scope.launch { pager.animateScrollToPage(i) } },
+                        label = { Text(t(v)) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                        ),
+                    )
+                }
+            }
+            if (clients.isNotEmpty()) {
+                // One scrolling line, so the client filter never pushes the pages down.
+                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(clients, key = { it }) { c ->
                         FilterChip(
-                            selected = v == view, onClick = { onView(v) }, label = { Text(t(v)) },
+                            selected = c == client, onClick = { client = if (c == client) "" else c }, label = { Text(c) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                                selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
                             ),
                         )
                     }
                 }
-                if (clients.isNotEmpty()) {
-                    ChoiceChips(clients, client, { client = it }, Modifier.padding(horizontal = 16.dp), allowNone = true)
+            }
+            HorizontalPager(state = pager, key = { RADAR_VIEWS[it] }, modifier = Modifier.fillMaxWidth().weight(1f)) { page ->
+                AdaptiveList(state = lists[page]) {
+                    when (RADAR_VIEWS[page]) {
+                        "Inspiration" -> inspirationItems(inspiration, client, region, { region = it }, source, { source = it }, { onLoadInspiration(true) }, onSaveInspiration, context)
+                        "Saved" -> savedItems(
+                            tabs.getValue(RecordTab.REFERENCES), rows(RecordTab.REFERENCES), refType, { refType = it }, findType, { findType = it },
+                            onNewReference, { onRefresh(RecordTab.REFERENCES) },
+                            { canEdit(RecordTab.REFERENCES, it) }, { onEdit(RecordTab.REFERENCES, it) }, { onInsightFrom(RecordTab.REFERENCES, it) }, context,
+                        )
+                        "Insights" -> insightItems(tabs.getValue(RecordTab.INSIGHTS), rows(RecordTab.INSIGHTS), onNewInsight, { onRefresh(RecordTab.INSIGHTS) }, onOpenInsight)
+                        "Calendar" -> calendarItems(
+                            tabs.getValue(RecordTab.CALENDAR),
+                            Moments.upcoming(tabs.getValue(RecordTab.CALENDAR).rows, today, client.ifBlank { null }),
+                            today, { onRefresh(RecordTab.CALENDAR) },
+                            { canEdit(RecordTab.CALENDAR, it) }, { onEdit(RecordTab.CALENDAR, it) },
+                        )
+                        "Tools" -> toolItems(clientRow) { onCopyForClaude(client.ifBlank { null }) }
+                        else -> teamFindItems(
+                            tabs.getValue(RecordTab.TRENDS), rows(RecordTab.TRENDS),
+                            Records.parseDate(day) ?: today, { day = it.format(Records.dateFmt) },
+                            onNewTrend, { onRefresh(RecordTab.TRENDS) },
+                            { canEdit(RecordTab.TRENDS, it) }, { onEdit(RecordTab.TRENDS, it) }, { onInsightFrom(RecordTab.TRENDS, it) }, context,
+                        )
+                    }
                 }
             }
-            when (view) {
-                "Inspiration" -> inspirationItems(inspiration, client, region, { region = it }, source, { source = it }, { onLoadInspiration(true) }, onSaveInspiration, context)
-                "Saved" -> savedItems(
-                    tabs.getValue(RecordTab.REFERENCES), rows(RecordTab.REFERENCES), refType, { refType = it }, findType, { findType = it },
-                    onNewReference, { onRefresh(RecordTab.REFERENCES) },
-                    { canEdit(RecordTab.REFERENCES, it) }, { onEdit(RecordTab.REFERENCES, it) }, { onInsightFrom(RecordTab.REFERENCES, it) }, context,
-                )
-                "Insights" -> insightItems(tabs.getValue(RecordTab.INSIGHTS), rows(RecordTab.INSIGHTS), onNewInsight, { onRefresh(RecordTab.INSIGHTS) }, onOpenInsight)
-                "Calendar" -> calendarItems(
-                    tabs.getValue(RecordTab.CALENDAR),
-                    Moments.upcoming(tabs.getValue(RecordTab.CALENDAR).rows, today, client.ifBlank { null }),
-                    today, { onRefresh(RecordTab.CALENDAR) },
-                    { canEdit(RecordTab.CALENDAR, it) }, { onEdit(RecordTab.CALENDAR, it) },
-                )
-                "Tools" -> toolItems(clientRow) { onCopyForClaude(client.ifBlank { null }) }
-                else -> teamFindItems(
-                    tabs.getValue(RecordTab.TRENDS), rows(RecordTab.TRENDS),
-                    Records.parseDate(day) ?: today, { day = it.format(Records.dateFmt) },
-                    onNewTrend, { onRefresh(RecordTab.TRENDS) },
-                    { canEdit(RecordTab.TRENDS, it) }, { onEdit(RecordTab.TRENDS, it) }, { onInsightFrom(RecordTab.TRENDS, it) }, context,
-                )
-            }
         }
-        val fab: Pair<String, () -> Unit>? = when (view) {
+        val fab: Pair<String, () -> Unit>? = when (showing) {
             "Team Finds" -> "Log a trend" to onNewTrend
             "Inspiration" -> null
             "Saved" -> "Save a reference" to onNewReference

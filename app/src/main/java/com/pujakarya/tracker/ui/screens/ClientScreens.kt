@@ -15,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Newspaper
+import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Storefront
@@ -46,6 +47,7 @@ import com.pujakarya.tracker.data.InspirationItem
 import com.pujakarya.tracker.data.Moments
 import com.pujakarya.tracker.data.RecordTab
 import com.pujakarya.tracker.data.Results
+import com.pujakarya.tracker.BuildConfig
 import com.pujakarya.tracker.data.SheetRow
 import com.pujakarya.tracker.data.isOn
 import com.pujakarya.tracker.ui.SubmitState
@@ -79,8 +81,13 @@ fun ClientsScreen(
     Box(Modifier.fillMaxSize()) {
         AdaptiveList {
             fullItem {
+                val context = LocalContext.current
                 ScreenHeader("Clients", "Each brand's finds, ideas, results and dates in one place.") {
-                    IconButton(onClick = onRefresh) { Icon(Icons.Outlined.Refresh, t("Refresh")) }
+                    Row {
+                        // Admins can open the portal and pick a client to see exactly what that client sees.
+                        IconButton(onClick = { openUrl(context, BuildConfig.PORTAL_URL) }) { Icon(Icons.Outlined.Public, t("Open Client Portal")) }
+                        IconButton(onClick = onRefresh) { Icon(Icons.Outlined.Refresh, t("Refresh")) }
+                    }
                 }
                 if (clients.loading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp))
                 clients.error?.let { ErrorBanner(it, onRefresh) }

@@ -1,0 +1,44 @@
+# Client portal on GitHub Pages (free). Publishes portal/ whenever it changes on main.
+# Runs only once the repository variable PORTAL_GOOGLE_CLIENT_ID is set (docs/SETUP.md, "Client portal").
+name: Client portal
+
+on:
+  push:
+    branches: [main]
+    paths: ['portal/**', '.github/workflows/pages.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: vars.PORTAL_GOOGLE_CLIENT_ID != ''
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Write config.js
+        env:
+          BACKEND_URL: ${{ vars.PUJAKARYA_BACKEND_URL }}
+          CLIENT_ID: ${{ vars.PORTAL_GOOGLE_CLIENT_ID }}
+        run: |
+          node -e '
+            const c = { backendUrl: process.env.BACKEND_URL || "", googleClientId: process.env.CLIENT_ID || "" };
+            require("fs").writeFileSync("portal/config.js", "window.PUJAKARYA_CONFIG = " + JSON.stringify(c) + ";\n");
+          '
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: portal
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4

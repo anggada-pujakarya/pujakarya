@@ -42,6 +42,8 @@ android {
         buildConfigField("String", "GITHUB_REPO", quoted(cfg("PUJAKARYA_GITHUB_REPO", "anggada-pujakarya/pujakarya")))
         // The Apps Script web app URL (…/exec). Not secret, but kept out of the repo so it's easy to change.
         buildConfigField("String", "DEFAULT_BACKEND_URL", quoted(cfg("PUJAKARYA_BACKEND_URL")))
+        // The client portal (GitHub Pages). Set PUJAKARYA_PORTAL_URL when it moves to a custom domain.
+        buildConfigField("String", "PORTAL_URL", quoted(cfg("PUJAKARYA_PORTAL_URL").ifBlank { "https://anggada-pujakarya.github.io/pujakarya/" }))
     }
 
     signingConfigs {

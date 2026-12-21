@@ -27,6 +27,7 @@ import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Button
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -53,6 +54,7 @@ import com.pujakarya.tracker.ui.components.Field
 import com.pujakarya.tracker.ui.components.GradientTitle
 import com.pujakarya.tracker.ui.components.SectionLabel
 import com.pujakarya.tracker.ui.components.SubmitButton
+import com.pujakarya.tracker.BuildConfig
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -222,7 +224,7 @@ fun TeamScreen(team: TeamState, onBack: () -> Unit, onLoad: (String) -> Unit) {
 
 /**
  * What a client sees after signing in to the team app. Their view of PUJAKARYA (published content, results,
- * shared ideas and the calendar for their brand) comes as a web portal; the app's records are for the team.
+ * shared ideas and insights, and the calendar for their brand) is the web portal; the app's records are for the team.
  */
 @Composable
 fun ClientWelcomeScreen(user: User, onSignOut: () -> Unit) {
@@ -232,11 +234,14 @@ fun ClientWelcomeScreen(user: User, onSignOut: () -> Unit) {
     ) {
         GradientTitle(t("Hi, {0}!", user.name))
         Spacer(Modifier.height(10.dp))
+        val context = LocalContext.current
         Text(
-            if (user.client.isBlank()) t("Your client view is on its way to the web. We'll send you the link soon.")
-            else t("Your PUJAKARYA client view for {0} is on its way to the web. We'll send you the link soon.", user.client),
+            if (user.client.isBlank()) t("Your client view lives on the web: results, insights, ideas and dates in one page.")
+            else t("Your PUJAKARYA view for {0} lives on the web: results, insights, ideas and dates in one page.", user.client),
             style = MaterialTheme.typography.bodyLarge,
         )
+        Spacer(Modifier.height(16.dp))
+        Button(onClick = { openUrl(context, BuildConfig.PORTAL_URL) }) { Text(t("Open Client Portal")) }
         Spacer(Modifier.height(8.dp))
         Text(
             t("This app is where the PUJAKARYA team works, so there's nothing to manage here."),
