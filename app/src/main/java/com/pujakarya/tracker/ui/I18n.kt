@@ -16,21 +16,31 @@ object I18n {
     val isIndonesian get() = lang == "id"
     val locale: Locale get() = if (isIndonesian) Locale.forLanguageTag("id-ID") else Locale.ENGLISH
 
-    /** Translations that come from the Sheet at runtime (topic tags). */
+    /** Translations that come from the Sheet at runtime (topic tags). They win over [ID], so admins can reword a tag. */
     var extra: Map<String, String> = emptyMap()
 
     fun t(en: String, vararg args: Any?): String {
-        var s = if (isIndonesian) ID[en] ?: extra[en] ?: en else en
+        var s = if (isIndonesian) extra[en] ?: ID[en] ?: en else EN[en] ?: en
         args.forEachIndexed { i, a -> s = s.replace("{$i}", a.toString()) }
         return s
     }
+
+    /**
+     * English display for values stored in the Sheet in sentence case, so chips and badges show every word capitalized
+     * without rewriting old rows.
+     */
+    private val EN = mapOf(
+        "Offline event" to "Offline Event", "In production" to "In Production",
+        "Holiday" to "National Holiday", "Retail moment" to "National Day", "Twin date" to "Shopping Promo",
+        "Shopping day" to "Shopping Promo", "Client date" to "Client Date",
+    )
 
     private val ID = mapOf(
         // Navigation & common
         "Home" to "Beranda", "Content" to "Konten", "Ideas" to "Ide", "References" to "Referensi", "Trends" to "Tren",
         "Settings" to "Pengaturan", "Back" to "Kembali", "Refresh" to "Muat ulang", "Save" to "Simpan", "Cancel" to "Batal",
         "OK" to "OK", "Retry" to "Coba lagi", "Remove" to "Hapus", "Optional" to "Opsional", "Untitled" to "Tanpa judul",
-        "Today" to "Hari ini", "Previous day" to "Hari sebelumnya", "Next day" to "Hari berikutnya", "Pick a date" to "Pilih tanggal",
+        "Today" to "Hari Ini", "Previous day" to "Hari sebelumnya", "Next day" to "Hari berikutnya", "Pick a date" to "Pilih tanggal",
         "Saving…" to "Menyimpan…", "Saving record…" to "Menyimpan catatan…", "Could not load" to "Gagal memuat",
         "Could not save" to "Gagal menyimpan", "Update" to "Perbarui", "Later" to "Nanti", "Title" to "Judul", "Notes" to "Catatan",
         "Tags" to "Tag", "Type" to "Jenis", "Category" to "Kategori", "Link" to "Tautan", "Files" to "File", "Platform" to "Platform",
@@ -39,11 +49,12 @@ object I18n {
         "Uploading {0} of {1}" to "Mengunggah {0} dari {1}", "{0} file" to "{0} file", "{0} files" to "{0} file",
 
         // Choices shown on chips
-        "Long-form" to "Long-form", "Short-form" to "Short-form", "Program" to "Program", "Offline event" to "Acara offline",
+        "Long-form" to "Long-form", "Short-form" to "Short-form", "Program" to "Program", "Offline event" to "Acara Offline",
         "Carousel / Post" to "Carousel / Post", "Story" to "Story", "Live" to "Live", "Article" to "Artikel",
         "Image" to "Gambar", "Video" to "Video", "Visual" to "Visual", "Copywriting" to "Copywriting", "Editing" to "Editing",
         "Music / Audio" to "Musik / Audio", "Campaign" to "Kampanye", "Event" to "Acara", "Other" to "Lainnya", "Others" to "Lainnya",
-        "Tech" to "Teknologi", "Arts" to "Seni", "Lifestyle" to "Gaya hidup", "Comedy" to "Komedi", "Travel" to "Travel",
+        "Tech" to "Teknologi", "Gadgets & Devices" to "Gadget & Perangkat", "Apps & Digital Services" to "Aplikasi & Layanan Digital",
+        "Arts" to "Seni", "Lifestyle" to "Gaya Hidup", "Comedy" to "Komedi", "Travel" to "Travel",
         "Food" to "Kuliner", "Sports" to "Olahraga", "Rising" to "Naik", "Peaking" to "Puncak", "Fading" to "Meredup",
         "Website" to "Situs web",
 
@@ -75,8 +86,8 @@ object I18n {
         // Home
         "Good morning" to "Selamat pagi", "Good afternoon" to "Selamat siang", "Good evening" to "Selamat sore", "Good night" to "Selamat malam",
         "A new version of the app is ready." to "Versi baru aplikasi sudah tersedia.",
-        "Team ideas today" to "Ide tim hari ini", "See who has reached the daily quota" to "Lihat siapa yang sudah memenuhi kuota harian",
-        "Trends today" to "Tren hari ini", "Ideas · 7 days" to "Ide · 7 hari", "Content this month" to "Konten bulan ini",
+        "Team Ideas Today" to "Ide Tim Hari Ini", "See who has reached the daily quota" to "Lihat siapa yang sudah memenuhi kuota harian",
+        "Trends Today" to "Tren Hari Ini", "Ideas · 7 Days" to "Ide · 7 Hari", "Content This Month" to "Konten Bulan Ini",
         "References · 7 days" to "Referensi · 7 hari", "Quick add" to "Tambah cepat", "Log published content" to "Catat konten terbit",
         "Share a reference" to "Bagikan referensi", "Pitch an idea" to "Ajukan ide", "Log today's trend" to "Catat tren hari ini",
         "Spotted today" to "Ditemukan hari ini", "All trends" to "Semua tren",
@@ -108,7 +119,7 @@ object I18n {
         "No content is linked yet. When it goes live, log it from here." to "Belum ada konten yang terhubung. Saat sudah tayang, catat dari sini.",
         "Log content from this idea" to "Catat konten dari ide ini", "Move to" to "Pindahkan ke",
         "Reason (Shown to the Submitter)" to "Alasan (Ditampilkan ke Pengirim)", "Set status: {0}" to "Atur status: {0}",
-        "In production" to "Dalam produksi", "Published" to "Terbit", "Rejected" to "Ditolak", "Status updated: {0}" to "Status diperbarui: {0}",
+        "In production" to "Dalam Produksi", "Published" to "Terbit", "Rejected" to "Ditolak", "Status updated: {0}" to "Status diperbarui: {0}",
         "Topics" to "Topik", "Target Audience" to "Target audiens", "Event Date" to "Tanggal acara", "Location" to "Lokasi",
         "Estimated Budget" to "Perkiraan anggaran", "From idea" to "Dari ide", "Link to an idea (optional)" to "Hubungkan ke ide (opsional)",
         "Idea: {0}" to "Ide: {0}", "Pick the idea this content came from" to "Pilih ide asal konten ini", "None" to "Tidak ada",
@@ -247,7 +258,7 @@ object I18n {
 
         // Team flow: Radar, Insights, Calendar, Clients
         "Radar" to "Radar", "Clients" to "Klien", "Insights" to "Insight", "Calendar" to "Kalender", "Saved" to "Tersimpan",
-        "Tools" to "Alat riset", "Insight" to "Insight", "Team find" to "Temuan tim", "Shared" to "Dibagikan",
+        "Tools" to "Alat Riset", "Insight" to "Insight", "Team Find" to "Temuan Tim", "Shared" to "Dibagikan",
         "Spot it, save it, make sense of it." to "Temukan, simpan, lalu pahami maknanya.",
         "Find Type" to "Jenis Temuan", "Competitor" to "Kompetitor", "Market" to "Pasar",
         "Saved reference" to "Referensi tersimpan", "Team find (trend)" to "Temuan tim (tren)",
@@ -268,7 +279,7 @@ object I18n {
             "Satu kesimpulan jelas, didukung apa yang kita lihat. Insight yang baik memberi tahu apa yang perlu dicoba berikutnya.",
         "The Insight in One Line" to "Insight dalam Satu Kalimat", "Observed On" to "Diamati Pada", "What We Saw" to "Yang Kami Lihat",
         "Source Links" to "Tautan Sumber", "What It Means" to "Artinya", "Confidence" to "Keyakinan", "Test To Run" to "Uji yang Dijalankan",
-        "How To Judge" to "Cara Menilai", "Low" to "Rendah", "Medium" to "Sedang", "High" to "Tinggi", "{0} confidence" to "Keyakinan {0}",
+        "How To Judge" to "Cara Menilai", "Low" to "Rendah", "Medium" to "Sedang", "High" to "Tinggi", "{0} Confidence" to "Keyakinan {0}",
         "e.g. Gen Z buys matcha for the aesthetic, not the taste" to "mis. Gen Z beli matcha demi estetika, bukan rasanya",
         "The evidence: posts, numbers, comments, news" to "Buktinya: unggahan, angka, komentar, berita",
         "One link per line" to "Satu tautan per baris", "Why it matters for the brand or the audience" to "Mengapa ini penting bagi brand atau audiens",
@@ -280,8 +291,8 @@ object I18n {
         "Pitch an idea from this" to "Ajukan ide dari sini", "Insight Behind It" to "Insight di Baliknya", "Insight behind it: {0}" to "Insight di baliknya: {0}",
         "Pick a client (Edit) to share this {0}." to "Pilih klien (Ubah) supaya {0} ini bisa dibagikan.", "idea" to "ide", "insight" to "insight",
         // Calendar
-        "Holidays, paydays and twin-date sales to plan around. Admins add a brand's own dates." to
-            "Hari libur, gajian, dan promo tanggal kembar untuk perencanaan. Admin bisa menambah tanggal khusus brand.",
+        "National holidays, joint leave, paydays and shopping promos to plan around. Admins add a brand's own dates." to
+            "Hari Libur Nasional, Cuti Bersama, Gajian, dan Promo Belanja untuk perencanaan. Admin bisa menambah tanggal khusus brand.",
         "Nothing coming up" to "Belum ada agenda",
         "Admins can add dates in the Sheet's Calendar tab, or here with Add a date." to "Admin bisa menambah tanggal di tab Calendar pada Sheet, atau di sini lewat Tambah tanggal.",
         "Add a date" to "Tambah tanggal", "Edit date" to "Ubah tanggal", "Add date" to "Tambah tanggal", "Moment" to "Momen",
@@ -291,9 +302,14 @@ object I18n {
             "Kosongkan Klien untuk momen yang direncanakan seluruh tim; pilih klien untuk tanggal khusus brand.",
         "e.g. Store opening, Ramadan campaign" to "mis. Pembukaan toko, kampanye Ramadan",
         "Add the moment and a date (the end date can't be before it)." to "Isi momen dan tanggalnya (tanggal selesai tidak boleh sebelumnya).",
-        "On now" to "Sedang berlangsung", "Tomorrow" to "Besok", "In {0} days" to "{0} hari lagi",
-        "Holiday" to "Hari libur", "Season" to "Musim", "Payday" to "Gajian", "Twin date" to "Tanggal kembar", "Shopping day" to "Hari belanja",
-        "Retail moment" to "Momen ritel", "Client date" to "Tanggal klien",
+        "On Now" to "Sedang Berlangsung", "Tomorrow" to "Besok", "In {0} Days" to "{0} Hari Lagi",
+        // Calendar types: stored in English, shown in Indonesian the way people here say them
+        "National Holiday" to "Hari Libur Nasional", "Joint Leave" to "Cuti Bersama", "National Day" to "Hari Kebangsaan",
+        "Shopping Promo" to "Promo Belanja", "Payday" to "Gajian", "Season" to "Momen Musiman",
+        "Global Holiday" to "Hari Libur Internasional", "Global Day" to "Hari Internasional", "Client Date" to "Tanggal Klien",
+        // Types used before December 2026, until the backend renames them
+        "Holiday" to "Hari Libur Nasional", "Retail moment" to "Hari Kebangsaan", "Twin date" to "Promo Belanja",
+        "Shopping day" to "Promo Belanja", "Client date" to "Tanggal Klien",
         // Tools and Claude
         "Free, official sources set to Indonesia. Tap to open in the browser or the app." to
             "Sumber resmi dan gratis, diatur ke Indonesia. Ketuk untuk membuka di browser atau aplikasinya.",
@@ -302,11 +318,18 @@ object I18n {
         "Best-performing TikTok ads in Indonesia (Creative Center)" to "Iklan TikTok dengan performa terbaik di Indonesia (Creative Center)",
         "What Indonesia is searching for right now" to "Apa yang sedang dicari orang Indonesia saat ini",
         "Check that a food, drug or cosmetic is registered with BPOM" to "Cek apakah makanan, obat, atau kosmetik terdaftar di BPOM",
-        "Halal check (BPJPH)" to "Cek halal (BPJPH)", "Look up a producer's halal certificate" to "Cari sertifikat halal produsen",
-        "{0} ads" to "Iklan {0}", "What {0} runs on Facebook and Instagram" to "Iklan {0} di Facebook dan Instagram",
-        "Competitor ads in the Meta Ad Library" to "Iklan kompetitor di Meta Ad Library", "Search interest" to "Minat pencarian",
+        "Look up a producer's halal certificate (BPJPH)" to "Cari sertifikat halal produsen (BPJPH)",
+        "Check a phone, laptop or other tech product's local content (TKDN) certificate at Kemenperin" to
+            "Cek sertifikat Tingkat Komponen Dalam Negeri (TKDN) ponsel, laptop, dan produk teknologi lain di Kemenperin",
+        "Check that a phone or device is certified by SDPPI (Komdigi); new models often show up here before launch" to
+            "Cek sertifikasi ponsel atau perangkat di SDPPI (Komdigi); model baru sering muncul di sini sebelum rilis",
+        "Search {0}'s products by brand or company name (Kemenperin)" to "Cari produk {0} lewat nama brand atau perusahaan (Kemenperin)",
+        "Search {0}'s devices by brand; new models often show up before launch (SDPPI)" to
+            "Cari perangkat {0} lewat nama brand; model baru sering muncul sebelum rilis (SDPPI)",
+        "{0} Ads" to "Iklan {0}", "What {0} runs on Facebook and Instagram" to "Iklan {0} di Facebook dan Instagram",
+        "Competitor ads in the Meta Ad Library" to "Iklan kompetitor di Meta Ad Library", "Search Interest" to "Minat Pencarian",
         "{0} against its competitors on Google Trends Indonesia" to "{0} dibandingkan kompetitornya di Google Trends Indonesia",
-        "{0} in the news" to "{0} di berita", "Google News Indonesia" to "Google News Indonesia", "Halal check" to "Cek halal",
+        "{0} News" to "Berita {0}", "Google News Indonesia" to "Google News Indonesia", "Halal Check" to "Cek Halal",
         "Halal certificates under {0} (BPJPH)" to "Sertifikat halal atas nama {0} (BPJPH)",
         "Copy {0} for Claude" to "Salin {0} untuk Claude", "Copy market finds for Claude" to "Salin temuan pasar untuk Claude",
         "Insights, finds, ideas, results and dates for this client, ready to paste" to "Insight, temuan, ide, hasil, dan tanggal klien ini, siap ditempel",
@@ -338,7 +361,7 @@ object I18n {
         "The name is what records use, so it stays as it is. Rename it in the Sheet if you must, and update the records' Client column too." to
             "Nama inilah yang dipakai catatan, jadi tidak diubah di sini. Jika perlu, ganti di Sheet dan perbarui kolom Client pada catatannya juga.",
         // Today
-        "New for clients" to "Baru untuk klien", "Insights · 7 days" to "Insight · 7 hari", "Research tools" to "Alat riset",
+        "New for clients" to "Baru untuk klien", "Insights · 7 Days" to "Insight · 7 Hari", "Research Tools" to "Alat Riset",
         "{0} idea is waiting for you" to "{0} ide menunggu Anda", "{0} ideas are waiting for you" to "{0} ide menunggu Anda",
         "Tick the good ones in Ideas and tap Confirm" to "Centang yang bagus di Ide lalu ketuk Konfirmasi",
     )

@@ -192,7 +192,7 @@ fun HomeScreen(
                     Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Outlined.Groups, null, tint = MaterialTheme.colorScheme.primary)
                         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                            Text(t("Team ideas today"), style = MaterialTheme.typography.titleSmall)
+                            Text(t("Team Ideas Today"), style = MaterialTheme.typography.titleSmall)
                             Text(t("See who has reached the daily quota"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Text(user.role, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
@@ -202,13 +202,13 @@ fun HomeScreen(
         }
         fullItem {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Stat(t("Trends today"), trendsToday.size, Modifier.weight(1f))
-                Stat(t("Ideas · 7 days"), ideasWeek, Modifier.weight(1f))
+                Stat(t("Trends Today"), trendsToday.size, Modifier.weight(1f))
+                Stat(t("Ideas · 7 Days"), ideasWeek, Modifier.weight(1f))
             }
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Stat(t("Content this month"), contentMonth, Modifier.weight(1f))
-                Stat(t("Insights · 7 days"), insightsWeek, Modifier.weight(1f))
+                Stat(t("Content This Month"), contentMonth, Modifier.weight(1f))
+                Stat(t("Insights · 7 Days"), insightsWeek, Modifier.weight(1f))
             }
         }
         fullItem { SectionLabel("Quick add", Modifier.padding(horizontal = 20.dp)) }
@@ -224,7 +224,7 @@ fun HomeScreen(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Action(t("Log published content"), Icons.Outlined.PostAdd, Modifier.weight(1f), onNewContent)
-                    Action(t("Research tools"), Icons.Outlined.TravelExplore, Modifier.weight(1f), onOpenTools)
+                    Action(t("Research Tools"), Icons.Outlined.TravelExplore, Modifier.weight(1f), onOpenTools)
                 }
             }
         }
@@ -235,7 +235,7 @@ fun HomeScreen(
                 val link = r["Link"].ifBlank { r["Source Links"].lines().firstOrNull().orEmpty() }
                 RecordCard(
                     title = r["Topic"].ifBlank { r["Title"] }.ifBlank { r["Link"] },
-                    meta = listOf(t(if (tab == RecordTab.TRENDS) "Team find" else if (tab == RecordTab.INSIGHTS) "Insight" else "Saved"), r.by, r["Submitted At"].take(10))
+                    meta = listOf(t(if (tab == RecordTab.TRENDS) "Team Find" else if (tab == RecordTab.INSIGHTS) "Insight" else "Saved"), r.by, r["Submitted At"].take(10))
                         .filter { it.isNotBlank() }.joinToString(" · "),
                     badge2 = r["Client"],
                     icon = when (tab) { RecordTab.TRENDS -> Icons.AutoMirrored.Outlined.TrendingUp; RecordTab.INSIGHTS -> Icons.Outlined.Insights; else -> Icons.Outlined.CollectionsBookmark },

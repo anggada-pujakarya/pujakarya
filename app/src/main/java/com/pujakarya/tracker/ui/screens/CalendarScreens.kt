@@ -41,12 +41,12 @@ import com.pujakarya.tracker.ui.t
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
-/** "Today", "Tomorrow", "In 5 days" or "On now". */
+/** "Today", "Tomorrow", "In 5 Days" or "On Now": a badge, so every word starts with a capital. */
 fun countdown(m: Moment, today: LocalDate): String = when {
-    m.isOn(today) && m.end != m.start -> t("On now")
+    m.isOn(today) && m.end != m.start -> t("On Now")
     m.isOn(today) -> t("Today")
     m.daysUntil(today) == 1L -> t("Tomorrow")
-    else -> t("In {0} days", m.daysUntil(today))
+    else -> t("In {0} Days", m.daysUntil(today))
 }
 
 fun momentDates(m: Moment): String {
@@ -61,7 +61,7 @@ fun momentName(m: Moment): String = if (I18n.isIndonesian) m.row["Indonesian"].i
 fun MomentCard(m: Moment, today: LocalDate, modifier: Modifier = Modifier, footer: @Composable (() -> Unit)? = null, onClick: (() -> Unit)? = null) {
     RecordCard(
         title = momentName(m),
-        meta = listOf(momentDates(m), t(m.row["Type"])).filter { it.isNotBlank() }.joinToString(" · "),
+        meta = listOf(momentDates(m), t(Choices.calendarType(m.row["Type"]))).filter { it.isNotBlank() }.joinToString(" · "),
         body = m.row["Notes"].ifBlank { null },
         badge = countdown(m, today),
         badge2 = m.client.ifBlank { null },
@@ -85,7 +85,7 @@ internal fun LazyGridScope.calendarItems(
         if (calendar.loading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp))
         calendar.error?.let { ErrorBanner(it, onRefresh) }
         Text(
-            t("Holidays, paydays and twin-date sales to plan around. Admins add a brand's own dates."),
+            t("National holidays, joint leave, paydays and shopping promos to plan around. Admins add a brand's own dates."),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
         )
@@ -119,7 +119,7 @@ fun MomentFormScreen(
     var end by rememberSaveable { mutableStateOf(initial?.get("End Date")?.take(10).orEmpty()) }
     var name by rememberSaveable { mutableStateOf(initial?.get("Moment").orEmpty()) }
     var indonesian by rememberSaveable { mutableStateOf(initial?.get("Indonesian").orEmpty()) }
-    var type by rememberSaveable { mutableStateOf(initial?.get("Type")?.ifBlank { null } ?: "Client date") }
+    var type by rememberSaveable { mutableStateOf(initial?.get("Type")?.ifBlank { null }?.let(Choices::calendarType) ?: "Client Date") }
     var client by rememberSaveable { mutableStateOf(initial?.get("Client").orEmpty()) }
     var notes by rememberSaveable { mutableStateOf(initial?.get("Notes").orEmpty()) }
     var active by rememberSaveable { mutableStateOf(initial?.get("Active")?.let { !Regex("^(false|no|n|0)$", RegexOption.IGNORE_CASE).matches(it) } ?: true) }

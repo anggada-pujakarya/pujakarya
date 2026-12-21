@@ -80,12 +80,31 @@ with them as **Viewer** (or with your Google Workspace domain).
    Each active client also gets two Google News Indonesia searches per refresh: their **Category** and their **Competitors**
    by name (up to 6). These show in Radar → Inspiration with the client's name, and on the client's page under *In the news*.
 
-10. **Calendar** (Indonesian moments for planning): **Set up tabs** fills an empty Calendar tab with the 2027 national
-    holidays and joint leave days (SKB 3 Menteri), the estimated start of Ramadan, monthly paydays (*Gajian*, 25th to month end)
-    and the twin-date sales (1.1 … 12.12 Harbolnas). For another year, use **PUJAKARYA → Add paydays and twin dates for a year…**
-    and add that year's holidays by hand once the government publishes them. Leave *Client* empty for a moment everyone sees,
-    or put a brand's name to show it to that client only. Set **Active** to `FALSE` to hide a row.
-    Admins can also add and edit dates in the app: **Radar → Calendar → Add a date**.
+10. **Calendar** (Indonesian moments for planning): **Set up tabs** fills the Calendar tab with 2027, every name written
+    with each word capitalized, in English and Indonesian. The **Type** column takes these values (the app shows the Indonesian):
+
+    | Type (in the Sheet) | In the app | What goes there |
+    |---|---|---|
+    | National Holiday | Hari Libur Nasional | Red dates in Indonesia (SKB 3 Menteri), e.g. *HUT Ke-82 Kemerdekaan Republik Indonesia*, Lebaran, Nyepi, Natal |
+    | Joint Leave | Cuti Bersama | Joint leave days from the same SKB |
+    | National Day | Hari Kebangsaan | Indonesian days that aren't days off: Hari Batik Nasional, Hari Kartini, Hari Ibu, Hari Pelanggan Nasional… |
+    | Shopping Promo | Promo Belanja | Twin-date sales (Promo 1.1 … 11.11), Harbolnas 12.12, Black Friday |
+    | Payday | Gajian | Promo Gajian (25th to month end), THR |
+    | Season | Momen Musiman | Ramadan, Mudik and Arus Balik, Tahun Ajaran Baru, Nataru |
+    | Global Holiday | Hari Libur Internasional | Worldwide days that are also days off here: Tahun Baru Masehi, May Day |
+    | Global Day | Hari Internasional | Worldwide days that aren't days off: Valentine, Hari Bumi, Halloween… |
+    | Client Date | Tanggal Klien | A brand's own dates (launches, anniversaries) |
+
+    Sheets set up before December 2026 are refreshed once on their own: the rows the backend added are rewritten with the new
+    names and types, and every date your admins added stays, with its type renamed (Holiday → National Holiday,
+    Twin date → Shopping Promo, Retail moment → National Day). For another year, use
+    **PUJAKARYA → Add a year of paydays, promos and national days…** and add that year's holidays by hand once the government
+    publishes them. Leave *Client* empty for a moment everyone sees, or put a brand's name to show it to that client only.
+    Set **Active** to `FALSE` to hide a row. Admins can also add and edit dates in the app: **Radar → Calendar → Add a date**.
+
+    The **Topics** tab gets the same treatment once: built-in tags are written with each word capitalized (*Gaya Hidup*),
+    *Gadgets & Devices* and *Apps & Digital Services* are added, and tech and lifestyle move to the top unless your admins
+    have reordered the tab already.
 
 > When you change `Code.gs` later: **Deploy → Manage deployments → ✏️ → Version: New version → Deploy**.
 > The URL stays the same. Then choose **PUJAKARYA → Set up tabs** once, so new tabs and columns appear straight away

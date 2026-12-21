@@ -81,16 +81,20 @@ object Choices {
     val contentFormats = listOf("Long-form", "Short-form", "Carousel / Post", "Story", "Live", "Article")
     val ideaCategories = listOf("Long-form", "Short-form", "Program", "Offline event")
     val ideaStatuses = listOf("New", "Approved", "In production", "Published", "Rejected")
-    /** Built-in topic tags (English, Indonesian); the Sheet's Topics tab overrides these once loaded. */
+    /**
+     * Built-in topic tags (English, Indonesian), tech and lifestyle first, then FMCG; the Sheet's Topics tab overrides
+     * these once loaded. Every word starts with a capital, in both languages.
+     */
     val defaultTopics = listOf(
-        "Tech" to "Teknologi", "Arts" to "Seni", "Lifestyle" to "Gaya hidup", "Comedy" to "Komedi", "Travel" to "Travel",
-        "Food" to "Kuliner", "Sports" to "Olahraga", "Fashion & Beauty" to "Fashion & Kecantikan",
-        "Health & Fitness" to "Kesehatan & Kebugaran", "Music" to "Musik", "Gaming" to "Gaming", "Education" to "Edukasi",
-        "Business & Finance" to "Bisnis & Keuangan", "Entertainment & Pop Culture" to "Hiburan & Budaya Pop",
-        "News & Current Affairs" to "Berita & Isu Terkini", "Parenting & Family" to "Parenting & Keluarga",
-        "Pets & Animals" to "Hewan Peliharaan & Satwa", "Automotive" to "Otomotif", "Religion & Spirituality" to "Religi & Spiritualitas",
-        "Culture & Heritage" to "Budaya & Warisan", "Environment" to "Lingkungan", "DIY & Crafts" to "DIY & Kerajinan",
-        "Movies & TV" to "Film & TV", "Others" to "Lainnya",
+        "Tech" to "Teknologi", "Gadgets & Devices" to "Gadget & Perangkat", "Apps & Digital Services" to "Aplikasi & Layanan Digital",
+        "Gaming" to "Gaming", "Lifestyle" to "Gaya Hidup", "Fashion & Beauty" to "Fashion & Kecantikan",
+        "Entertainment & Pop Culture" to "Hiburan & Budaya Pop", "Music" to "Musik", "Movies & TV" to "Film & TV",
+        "Travel" to "Travel", "Sports" to "Olahraga", "Health & Fitness" to "Kesehatan & Kebugaran", "Automotive" to "Otomotif",
+        "Business & Finance" to "Bisnis & Keuangan", "Education" to "Edukasi", "Food" to "Kuliner",
+        "Parenting & Family" to "Parenting & Keluarga", "Pets & Animals" to "Hewan Peliharaan & Satwa", "Comedy" to "Komedi",
+        "Arts" to "Seni", "Culture & Heritage" to "Budaya & Warisan", "Religion & Spirituality" to "Religi & Spiritualitas",
+        "News & Current Affairs" to "Berita & Isu Terkini", "Environment" to "Lingkungan", "DIY & Crafts" to "DIY & Kerajinan",
+        "Others" to "Lainnya",
     )
     val referenceTypes = listOf("Link", "Image", "Video")
     val referenceCategories = listOf("Visual", "Copywriting", "Format", "Editing", "Music / Audio", "Campaign", "Event", "Other")
@@ -98,5 +102,19 @@ object Choices {
     /** Why a find was saved: a competitor's move, a market signal, or plain inspiration. */
     val findTypes = listOf("Competitor", "Market", "Inspiration")
     val confidence = listOf("Low", "Medium", "High")
-    val calendarTypes = listOf("Holiday", "Season", "Payday", "Twin date", "Shopping day", "Retail moment", "Client date")
+    /**
+     * Calendar types as stored in the Sheet (English); the app shows the Indonesian names from ui/I18n.kt
+     * (Hari Libur Nasional, Cuti Bersama, Hari Kebangsaan, Promo Belanja…). Mirrors the list in backend/Code.gs.
+     */
+    val calendarTypes = listOf(
+        "National Holiday", "Joint Leave", "National Day", "Shopping Promo", "Payday", "Season", "Global Holiday", "Global Day", "Client Date",
+    )
+
+    /** Types used before December 2026; the backend renames them once, and the app reads them the new way meanwhile. */
+    private val oldCalendarTypes = mapOf(
+        "Holiday" to "National Holiday", "Retail moment" to "National Day", "Twin date" to "Shopping Promo",
+        "Shopping day" to "Shopping Promo", "Client date" to "Client Date",
+    )
+
+    fun calendarType(stored: String): String = oldCalendarTypes[stored.trim()] ?: stored.trim()
 }

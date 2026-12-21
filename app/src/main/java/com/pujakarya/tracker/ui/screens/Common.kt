@@ -19,7 +19,9 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridItemScope
 import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -66,9 +68,10 @@ fun FormPage(title: String, onBack: () -> Unit, content: @Composable () -> Unit)
  * on an unfolded foldable or tablet. Use [fullItem] for headers and messages that span the width.
  */
 @Composable
-fun AdaptiveList(modifier: Modifier = Modifier, content: LazyGridScope.() -> Unit) {
+fun AdaptiveList(modifier: Modifier = Modifier, state: LazyGridState = rememberLazyGridState(), content: LazyGridScope.() -> Unit) {
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 340.dp),
+        state = state,
         contentPadding = PaddingValues(bottom = 96.dp),
         modifier = modifier.fillMaxSize(),
         content = content,

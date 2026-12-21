@@ -61,6 +61,27 @@ class FlowTest {
         assertTrue(ResearchTools.shelf.all { it.url.startsWith("https://") })
     }
 
+    @Test fun alatRisetPutsTechFirstAndPicksChecksByCategory() {
+        assertEquals(listOf("Cek TKDN", "Cek Sertifikat Postel"), ResearchTools.shelf.take(2).map { it.name })
+        assertEquals("Cek Sertifikat Halal", ResearchTools.shelf.last().name)
+        assertTrue(ResearchTools.isTech("Smartphone & Wearables"))
+        assertTrue(ResearchTools.isTech("Telco, Internet"))
+        assertTrue(ResearchTools.isTech("E-commerce"))
+        assertFalse(ResearchTools.isTech("Coffee shop"))
+        assertTrue(ResearchTools.isFmcg("F&B"))
+        assertTrue(ResearchTools.isFmcg("Skincare"))
+        assertFalse(ResearchTools.isFmcg("Laptop"))
+    }
+
+    @Test fun oldCalendarTypesReadTheNewWay() {
+        assertEquals("Shopping Promo", Choices.calendarType("Twin date"))
+        assertEquals("National Holiday", Choices.calendarType(" Holiday "))
+        assertEquals("National Day", Choices.calendarType("Retail moment"))
+        assertEquals("Joint Leave", Choices.calendarType("Joint Leave"))
+        assertTrue(Choices.calendarTypes.all { type -> type.split(' ').all { it.first().isUpperCase() } })
+        assertTrue(Choices.defaultTopics.all { (en, id) -> (en.split(' ') + id.split(' ')).all { it == "&" || it.first().isUpperCase() } })
+    }
+
     @Test fun linkPreviewsOnlyForYouTubeAndTikTok() {
         assertEquals("https://www.youtube.com/oembed?format=json&url=https%3A%2F%2Fyoutu.be%2Fabc", LinkPreviews.endpoint("https://youtu.be/abc"))
         assertTrue(LinkPreviews.endpoint("https://m.youtube.com/watch?v=1")!!.startsWith("https://www.youtube.com/oembed"))

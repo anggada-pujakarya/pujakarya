@@ -45,21 +45,30 @@ var TABS = {
     'What It Means', 'Confidence', 'Test To Run', 'How To Judge', 'Tags', 'Shared With Client', 'Shared At', 'Shared By'].concat(EDITED),
   // One row per brand; the Name is what records put in their Client column. Contact Emails = who may sign in as that client.
   Clients: ['Name', 'Category', 'Competitors', 'Priority Channels', 'Regions', 'Contact Emails', 'Active', 'Notes', 'Submitted At', 'Submitted By', 'Submitter Name'].concat(EDITED),
-  // Indonesian promo moments (paydays, twin dates, holidays) plus any brand's own dates (Client column).
+  // Indonesian moments (Hari Libur Nasional, Cuti Bersama, Gajian, Promo Belanja…) plus any brand's own dates (Client column).
   Calendar: ['ID', 'Date', 'End Date', 'Moment', 'Indonesian', 'Type', 'Client', 'Notes', 'Active', 'Submitted At', 'Submitted By', 'Submitter Name'].concat(EDITED)
 };
 var PREFIX = { Content: 'CT', Performance: 'PF', References: 'RF', Ideas: 'ID', Trends: 'TR', Clients: 'CL', Calendar: 'CA', Insights: 'IN' };
 var TOPICS = 'Topics';
 var TOPIC_HEADERS = ['Topic', 'Indonesian', 'Active', 'Order'];
+// Tech and lifestyle first, then FMCG. Every word starts with a capital, in both languages.
 var DEFAULT_TOPICS = [
-  ['Tech', 'Teknologi'], ['Arts', 'Seni'], ['Lifestyle', 'Gaya hidup'], ['Comedy', 'Komedi'], ['Travel', 'Travel'],
-  ['Food', 'Kuliner'], ['Sports', 'Olahraga'], ['Fashion & Beauty', 'Fashion & Kecantikan'], ['Health & Fitness', 'Kesehatan & Kebugaran'],
-  ['Music', 'Musik'], ['Gaming', 'Gaming'], ['Education', 'Edukasi'], ['Business & Finance', 'Bisnis & Keuangan'],
-  ['Entertainment & Pop Culture', 'Hiburan & Budaya Pop'], ['News & Current Affairs', 'Berita & Isu Terkini'],
-  ['Parenting & Family', 'Parenting & Keluarga'], ['Pets & Animals', 'Hewan Peliharaan & Satwa'], ['Automotive', 'Otomotif'],
-  ['Religion & Spirituality', 'Religi & Spiritualitas'], ['Culture & Heritage', 'Budaya & Warisan'], ['Environment', 'Lingkungan'],
-  ['DIY & Crafts', 'DIY & Kerajinan'], ['Movies & TV', 'Film & TV'], ['Others', 'Lainnya']
+  ['Tech', 'Teknologi'], ['Gadgets & Devices', 'Gadget & Perangkat'], ['Apps & Digital Services', 'Aplikasi & Layanan Digital'],
+  ['Gaming', 'Gaming'], ['Lifestyle', 'Gaya Hidup'], ['Fashion & Beauty', 'Fashion & Kecantikan'],
+  ['Entertainment & Pop Culture', 'Hiburan & Budaya Pop'], ['Music', 'Musik'], ['Movies & TV', 'Film & TV'],
+  ['Travel', 'Travel'], ['Sports', 'Olahraga'], ['Health & Fitness', 'Kesehatan & Kebugaran'], ['Automotive', 'Otomotif'],
+  ['Business & Finance', 'Bisnis & Keuangan'], ['Education', 'Edukasi'], ['Food', 'Kuliner'],
+  ['Parenting & Family', 'Parenting & Keluarga'], ['Pets & Animals', 'Hewan Peliharaan & Satwa'], ['Comedy', 'Komedi'],
+  ['Arts', 'Seni'], ['Culture & Heritage', 'Budaya & Warisan'], ['Religion & Spirituality', 'Religi & Spiritualitas'],
+  ['News & Current Affairs', 'Berita & Isu Terkini'], ['Environment', 'Lingkungan'], ['DIY & Crafts', 'DIY & Kerajinan'],
+  ['Others', 'Lainnya']
 ];
+// The first list (before December 2026), to tell whether admins have reordered the Topics tab.
+var OLD_TOPIC_ORDER = ['Tech', 'Arts', 'Lifestyle', 'Comedy', 'Travel', 'Food', 'Sports', 'Fashion & Beauty', 'Health & Fitness',
+  'Music', 'Gaming', 'Education', 'Business & Finance', 'Entertainment & Pop Culture', 'News & Current Affairs',
+  'Parenting & Family', 'Pets & Animals', 'Automotive', 'Religion & Spirituality', 'Culture & Heritage', 'Environment',
+  'DIY & Crafts', 'Movies & TV', 'Others'];
+var TOPICS_VERSION = '2';
 var USERS = 'Users';
 var USER_HEADERS = ['Employee ID', 'Name', 'Email', 'Role', 'Active', 'Password Hash', 'Salt', 'Must Change Password', 'Created At', 'Last Login', 'Photo', 'Client'];
 var SESSIONS = '_Sessions';
@@ -193,63 +202,193 @@ function ensureTabs_() {
   var topics = sheet_(TOPICS, TOPIC_HEADERS);
   if (topics.getLastRow() <= 1) {
     topics.getRange(2, 1, DEFAULT_TOPICS.length, 4).setValues(DEFAULT_TOPICS.map(function (t, i) { return [t[0], t[1], 'TRUE', i + 1]; }));
+    props_().setProperty('TOPICS_VERSION', TOPICS_VERSION);
   }
-  if (ss_().getSheetByName('Calendar').getLastRow() <= 1) addCalendarRows_(HOLIDAYS_2027.concat(retailMoments_(2027)));
+  ensureTopics_();
+  ensureCalendar_();
   cache.put('tabs_ok', '1', 600);
 }
 
 // --------------------------------------------------------------------------- Promo calendar
 
 /**
- * 2027 dates from the government's joint decree on national holidays and collective leave (SKB 3 Menteri),
- * plus retail moments. Ramadan's first day is set later by the Ministry of Religious Affairs, so it is marked as estimated.
+ * Calendar types (the Type column, in English like every stored value; the app shows them in Indonesian):
+ *   National Holiday  Hari Libur Nasional       Indonesia's own red dates, religious holidays included
+ *   Joint Leave       Cuti Bersama              collective leave days from the SKB 3 Menteri
+ *   Global Holiday    Hari Libur Internasional  red dates the whole world shares (New Year, May Day)
+ *   National Day      Hari Kebangsaan           Indonesian days that aren't days off (Kartini, Batik, Hari Ibu…)
+ *   Global Day        Hari Internasional        worldwide days (Valentine's, Women's Day, Halloween…)
+ *   Season            Momen Musiman             Ramadan, mudik, school year, year-end holidays
+ *   Payday            Gajian                    paydays and THR
+ *   Shopping Promo    Promo Belanja             twin dates, Harbolnas, Black Friday
+ *   Client Date       Tanggal Klien             a brand's own dates
+ * Older sheets used Holiday, Retail moment, Twin date, Shopping day and Client date; they are renamed once.
+ */
+var CALENDAR_SEED_VERSION = '2';
+var OLD_CALENDAR_TYPES = { 'Holiday': 'National Holiday', 'Retail moment': 'National Day', 'Twin date': 'Shopping Promo',
+  'Shopping day': 'Shopping Promo', 'Client date': 'Client Date' };
+
+/**
+ * 2027 red dates and joint leave from the government's joint decree (SKB 3 Menteri, Sept 2026), plus moments that move
+ * with the Islamic calendar. Ramadan's first day is set by the Ministry of Religious Affairs (sidang isbat), so it is estimated.
+ * Isra Mikraj falls twice in 2027 (1448 H and 1449 H).
  * [date, end date, moment, Indonesian, type, notes]
  */
 var HOLIDAYS_2027 = [
-  ['2027-01-01', '', 'New Year', 'Tahun Baru', 'Holiday', ''],
-  ['2027-02-06', '', 'Chinese New Year', 'Imlek', 'Holiday', 'Collective leave on 5 Feb'],
-  ['2027-02-14', '', "Valentine's Day", 'Hari Valentine', 'Retail moment', ''],
-  ['2027-02-08', '2027-03-09', 'Ramadan', 'Ramadan', 'Season', 'Start estimated (8 or 9 Feb); the Ministry of Religious Affairs sets it. Sahur hours see big traffic peaks.'],
-  ['2027-03-10', '2027-03-11', 'Eid al-Fitr (Lebaran)', 'Idulfitri 1448 H', 'Holiday', 'Collective leave 9, 12 and 15 Mar. Biggest FMCG and gifting peak of the year.'],
-  ['2027-05-17', '', 'Eid al-Adha', 'Iduladha 1448 H', 'Holiday', 'Collective leave on 18 May'],
-  ['2027-08-17', '', 'Independence Day', 'Hari Kemerdekaan', 'Holiday', '17an promos and community events'],
-  ['2027-12-22', '', "Mother's Day", 'Hari Ibu', 'Retail moment', ''],
-  ['2027-12-25', '', 'Christmas', 'Natal', 'Holiday', 'Collective leave on 24 Dec']
+  ['2027-01-01', '', "New Year's Day", 'Tahun Baru Masehi 2027', 'Global Holiday', 'Resolusi dan promo awal tahun.'],
+  ['2027-01-05', '', "Isra Mi'raj", 'Isra Mikraj Nabi Muhammad SAW 1448 H', 'National Holiday', ''],
+  ['2027-02-05', '', 'Chinese New Year Joint Leave', 'Cuti Bersama Tahun Baru Imlek', 'Joint Leave', ''],
+  ['2027-02-06', '', 'Chinese New Year', 'Tahun Baru Imlek 2578 Kongzili', 'National Holiday', 'Angpao, nuansa merah dan emas, kuliner Imlek.'],
+  ['2027-02-08', '2027-03-09', 'Ramadan', 'Bulan Suci Ramadan 1448 H', 'Season', 'Awal puasa perkiraan (8 atau 9 Feb), ditetapkan Kemenag lewat sidang isbat. Trafik memuncak saat sahur dan ngabuburit.'],
+  ['2027-03-03', '', 'THR Payout Deadline', 'THR Cair (Paling Lambat H-7)', 'Payday', 'Daya beli naik menjelang Lebaran: waktunya promo hampers dan baju Lebaran.'],
+  ['2027-03-04', '2027-03-09', 'Lebaran Homecoming', 'Arus Mudik Lebaran', 'Season', 'Perkiraan. Konten perjalanan, oleh-oleh, dan kampung halaman.'],
+  ['2027-03-08', '', 'Nyepi', 'Hari Suci Nyepi Tahun Baru Saka 1949', 'National Holiday', 'Bali hening 24 jam: hindari jadwal tayang untuk audiens Bali.'],
+  ['2027-03-09', '', 'Eid Al-Fitr Joint Leave', 'Cuti Bersama Idulfitri', 'Joint Leave', ''],
+  ['2027-03-10', '2027-03-11', 'Eid Al-Fitr', 'Hari Raya Idulfitri 1448 H (Lebaran)', 'National Holiday', 'Puncak belanja FMCG dan hampers. Konten silaturahmi dan maaf-maafan.'],
+  ['2027-03-12', '', 'Eid Al-Fitr Joint Leave', 'Cuti Bersama Idulfitri', 'Joint Leave', ''],
+  ['2027-03-13', '2027-03-17', 'Return Trip After Lebaran', 'Arus Balik Lebaran', 'Season', 'Perkiraan.'],
+  ['2027-03-15', '', 'Eid Al-Fitr Joint Leave', 'Cuti Bersama Idulfitri', 'Joint Leave', ''],
+  ['2027-03-25', '', 'Good Friday Joint Leave', 'Cuti Bersama Wafat Yesus Kristus', 'Joint Leave', ''],
+  ['2027-03-26', '', 'Good Friday', 'Wafat Yesus Kristus (Jumat Agung)', 'National Holiday', ''],
+  ['2027-03-28', '', 'Easter', 'Hari Kebangkitan Yesus Kristus (Paskah)', 'National Holiday', ''],
+  ['2027-05-01', '', 'Labour Day', 'Hari Buruh Internasional (May Day)', 'Global Holiday', ''],
+  ['2027-05-06', '', 'Ascension Day', 'Kenaikan Yesus Kristus', 'National Holiday', ''],
+  ['2027-05-17', '', 'Eid Al-Adha', 'Hari Raya Iduladha 1448 H', 'National Holiday', 'Kurban dan berbagi.'],
+  ['2027-05-18', '', 'Eid Al-Adha Joint Leave', 'Cuti Bersama Iduladha', 'Joint Leave', ''],
+  ['2027-05-19', '', 'Vesak Joint Leave', 'Cuti Bersama Waisak', 'Joint Leave', ''],
+  ['2027-05-20', '', 'Vesak', 'Hari Raya Waisak 2571 BE', 'National Holiday', 'Borobudur dan pelepasan lampion.'],
+  ['2027-06-01', '', 'Pancasila Day', 'Hari Lahir Pancasila', 'National Holiday', ''],
+  ['2027-06-06', '', 'Islamic New Year', 'Tahun Baru Islam 1449 H (1 Muharam)', 'National Holiday', ''],
+  ['2027-07-12', '', 'New School Year', 'Tahun Ajaran Baru', 'Season', 'Perkiraan (pertengahan Juli). Promo perlengkapan sekolah.'],
+  ['2027-08-15', '', "Prophet Muhammad's Birthday", 'Maulid Nabi Muhammad SAW', 'National Holiday', ''],
+  ['2027-08-17', '', 'Indonesian Independence Day', 'HUT Ke-82 Kemerdekaan Republik Indonesia', 'National Holiday', 'Lomba Agustusan, promo Merdeka, nuansa merah putih.'],
+  ['2027-12-20', '2027-12-31', 'Christmas And New Year Holidays', 'Libur Natal Dan Tahun Baru (Nataru)', 'Season', 'Puncak liburan dan belanja akhir tahun.'],
+  ['2027-12-24', '', 'Christmas Joint Leave', 'Cuti Bersama Natal', 'Joint Leave', ''],
+  ['2027-12-25', '', 'Christmas', 'Hari Raya Natal', 'National Holiday', ''],
+  ['2027-12-26', '', "Isra Mi'raj", 'Isra Mikraj Nabi Muhammad SAW 1449 H', 'National Holiday', '']
 ];
 
-/** Paydays (25th to month end) and twin dates (1.1 to 12.12) for a year; 12.12 is Harbolnas. */
-function retailMoments_(year) {
+/** Days with the same date every year: Indonesian national days that aren't days off, and worldwide days. [MM-DD, moment, Indonesian, type, notes] */
+var YEARLY_DAYS = [
+  ['02-09', 'National Press Day', 'Hari Pers Nasional', 'National Day', ''],
+  ['02-14', "Valentine's Day", 'Hari Valentine', 'Global Day', ''],
+  ['03-08', "International Women's Day", 'Hari Perempuan Internasional', 'Global Day', ''],
+  ['03-09', 'National Music Day', 'Hari Musik Nasional', 'National Day', ''],
+  ['03-30', 'National Film Day', 'Hari Film Nasional', 'National Day', ''],
+  ['04-21', 'Kartini Day', 'Hari Kartini', 'National Day', 'Kebaya dan kisah perempuan inspiratif.'],
+  ['04-22', 'Earth Day', 'Hari Bumi', 'Global Day', ''],
+  ['05-02', 'National Education Day', 'Hari Pendidikan Nasional', 'National Day', ''],
+  ['05-20', 'National Awakening Day', 'Hari Kebangkitan Nasional', 'National Day', ''],
+  ['07-23', "National Children's Day", 'Hari Anak Nasional', 'National Day', ''],
+  ['08-12', 'National MSME Day', 'Hari UMKM Nasional', 'National Day', 'Cocok untuk brand yang dekat dengan UMKM.'],
+  ['09-04', 'National Customer Day', 'Hari Pelanggan Nasional', 'National Day', 'Momen apresiasi pelanggan: promo dan ucapan terima kasih.'],
+  ['10-01', 'International Coffee Day', 'Hari Kopi Internasional', 'Global Day', ''],
+  ['10-02', 'National Batik Day', 'Hari Batik Nasional', 'National Day', 'Ajak audiens memakai batik.'],
+  ['10-10', 'World Mental Health Day', 'Hari Kesehatan Mental Sedunia', 'Global Day', ''],
+  ['10-22', 'National Santri Day', 'Hari Santri Nasional', 'National Day', ''],
+  ['10-28', 'Youth Pledge Day', 'Hari Sumpah Pemuda', 'National Day', ''],
+  ['10-31', 'Halloween', 'Halloween', 'Global Day', ''],
+  ['11-10', 'Heroes Day', 'Hari Pahlawan', 'National Day', ''],
+  ['11-12', "National Father's Day", 'Hari Ayah Nasional', 'National Day', ''],
+  ['11-25', "National Teachers' Day", 'Hari Guru Nasional', 'National Day', ''],
+  ['12-22', "Mother's Day", 'Hari Ibu', 'National Day', 'Berakar dari Kongres Perempuan Indonesia 1928, bukan Mother\'s Day ala Barat.']
+];
+
+/**
+ * Dates that repeat every year: paydays (25th to month end), twin-date promos 1.1 to 11.11, Harbolnas 12.12,
+ * Black Friday, and the fixed national and worldwide days above.
+ */
+function yearlyMoments_(year) {
   var out = [];
   for (var m = 1; m <= 12; m++) {
     var mm = ('0' + m).slice(-2);
     var last = new Date(Date.UTC(year, m, 0)).getUTCDate();
-    out.push([year + '-' + mm + '-25', year + '-' + mm + '-' + last, 'Payday sale', 'Gajian', 'Payday', 'Marketplaces often warm up from the 22nd.']);
-    out.push([year + '-' + mm + '-' + mm, '', m === 12 ? '12.12 Harbolnas' : m + '.' + m + ' twin date', m === 12 ? 'Harbolnas 12.12' : 'Tanggal kembar ' + m + '.' + m,
-      m === 12 ? 'Shopping day' : 'Twin date', m >= 10 ? 'A major marketplace campaign.' : '']);
+    out.push([year + '-' + mm + '-25', year + '-' + mm + '-' + last, 'Payday Sale', 'Promo Gajian', 'Payday', 'Marketplace biasanya mulai pemanasan dari tanggal 22.']);
+    if (m === 12) out.push([year + '-12-12', '', '12.12 National Online Shopping Day', 'Harbolnas 12.12 (Hari Belanja Online Nasional)', 'Shopping Promo', 'Promo belanja online terbesar di akhir tahun.']);
+    else out.push([year + '-' + mm + '-' + mm, '', m + '.' + m + ' Sale', 'Promo ' + m + '.' + m, 'Shopping Promo', m >= 9 ? 'Salah satu kampanye marketplace terbesar.' : '']);
   }
+  // Black Friday: the day after the fourth Thursday of November.
+  var firstDay = new Date(Date.UTC(year, 10, 1)).getUTCDay();
+  var thanksgiving = 1 + ((4 - firstDay + 7) % 7) + 21;
+  out.push([year + '-11-' + ('0' + (thanksgiving + 1)).slice(-2), '', 'Black Friday', 'Black Friday', 'Shopping Promo', '']);
+  YEARLY_DAYS.forEach(function (d) { out.push([year + '-' + d[0], '', d[1], d[2], d[3], d[4]]); });
   return out;
+}
+
+/** What the backend fills in a new Calendar tab, and puts back when it refreshes its own rows. */
+function seedMoments_(years) {
+  var out = [];
+  years.forEach(function (y) {
+    if (y === 2027) out = out.concat(HOLIDAYS_2027);
+    out = out.concat(yearlyMoments_(y));
+  });
+  return out;
+}
+
+function calendarValues_(header, rows, stamp) {
+  return rows.slice().sort(function (a, b) { return a[0] < b[0] ? -1 : (a[0] > b[0] ? 1 : 0); }).map(function (x) {
+    var v = { 'ID': newId_('Calendar'), 'Date': x[0], 'End Date': x[1], 'Moment': x[2], 'Indonesian': x[3], 'Type': x[4], 'Notes': x[5],
+      'Active': 'TRUE', 'Submitted At': stamp, 'Submitted By': 'PUJAKARYA', 'Submitter Name': 'PUJAKARYA' };
+    return header.map(function (h) { return v[h] === undefined ? '' : v[h]; });
+  });
 }
 
 function addCalendarRows_(rows) {
   var t = readTable_('Calendar');
-  var stamp = now_();
-  var values = rows.sort(function (a, b) { return a[0] < b[0] ? -1 : 1; }).map(function (x) {
-    var v = { 'ID': newId_('Calendar'), 'Date': x[0], 'End Date': x[1], 'Moment': x[2], 'Indonesian': x[3], 'Type': x[4], 'Notes': x[5],
-      'Active': 'TRUE', 'Submitted At': stamp, 'Submitted By': 'PUJAKARYA', 'Submitter Name': 'PUJAKARYA' };
-    return t.header.map(function (h) { return v[h] === undefined ? '' : v[h]; });
-  });
+  var values = calendarValues_(t.header, rows, now_());
   if (values.length) t.sheet.getRange(t.sheet.getLastRow() + 1, 1, values.length, t.header.length).setValues(values);
   return values.length;
 }
 
+/**
+ * Brings the Calendar tab up to the current seed, once per CALENDAR_SEED_VERSION: the backend's own rows
+ * (Submitted By = PUJAKARYA) are replaced for the years they covered, older type names are renamed,
+ * and every date an admin added stays as it is.
+ */
+function refreshCalendarSeed_() {
+  var t = readTable_('Calendar');
+  var h = t.header, iBy = h.indexOf('Submitted By'), iType = h.indexOf('Type'), iDate = h.indexOf('Date');
+  var rows = t.rows.filter(function (r) { return r.join('') !== ''; });
+  var years = {};
+  var kept = rows.filter(function (r) {
+    if (String(r[iBy]) !== 'PUJAKARYA') return true;
+    var y = Number(cellDate_(r[iDate]).substring(0, 4));
+    if (y) years[y] = true;
+    return false;
+  }).map(function (r) {
+    var x = r.slice();
+    if (OLD_CALENDAR_TYPES[x[iType]]) x[iType] = OLD_CALENDAR_TYPES[x[iType]];
+    return x;
+  });
+  var ys = Object.keys(years).map(Number);
+  if (!ys.length && !kept.length) ys = [2027];
+  var fresh = calendarValues_(h, seedMoments_(ys), now_());
+  var all = kept.concat(fresh).sort(function (a, b) {
+    var x = cellDate_(a[iDate]), y = cellDate_(b[iDate]);
+    return x < y ? -1 : (x > y ? 1 : 0);
+  });
+  if (t.sheet.getLastRow() > 1) t.sheet.getRange(2, 1, t.sheet.getLastRow() - 1, Math.max(t.sheet.getLastColumn(), h.length)).clearContent();
+  if (all.length) t.sheet.getRange(2, 1, all.length, h.length).setValues(all);
+  props_().setProperty('CALENDAR_SEED_VERSION', CALENDAR_SEED_VERSION);
+  return { kept: kept.length, added: fresh.length };
+}
+
+function ensureCalendar_() {
+  if (prop_('CALENDAR_SEED_VERSION') === CALENDAR_SEED_VERSION) return;
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) return;
+  try { if (prop_('CALENDAR_SEED_VERSION') !== CALENDAR_SEED_VERSION) refreshCalendarSeed_(); }
+  finally { lock.releaseLock(); }
+}
+
 function menuAddRetailYear() {
   var ui = SpreadsheetApp.getUi();
-  var r = ui.prompt('Promo calendar', 'Add paydays and twin dates for which year? (holidays change every year: add those by hand)', ui.ButtonSet.OK_CANCEL);
+  var r = ui.prompt('Promo calendar', 'Add paydays, shopping promos and national days for which year? (holidays that follow the moon change every year: add those by hand)', ui.ButtonSet.OK_CANCEL);
   if (r.getSelectedButton() !== ui.Button.OK) return;
   var year = Number(r.getResponseText());
   if (!(year >= 2026 && year <= 2100)) { ui.alert('Type a year, such as 2028.'); return; }
   ensureTabs_();
-  ui.alert('Added ' + addCalendarRows_(retailMoments_(year)) + ' dates for ' + year + ' to the Calendar tab.');
+  ui.alert('Added ' + addCalendarRows_(yearlyMoments_(year)) + ' dates for ' + year + ' to the Calendar tab.');
 }
 
 function readTable_(name) {
@@ -1065,6 +1204,45 @@ function topics_() {
   return { topics: list.map(function (x) { return { en: x.en, id: x.id || x.en }; }) };
 }
 
+/**
+ * Once per TOPICS_VERSION: capitalizes every word of the built-in Indonesian tags ("Gaya hidup" becomes "Gaya Hidup"),
+ * adds the new built-in tags, and puts tech and lifestyle first when admins never reordered the tab. Tags admins added
+ * or reworded stay as they are.
+ */
+function ensureTopics_() {
+  if (prop_('TOPICS_VERSION') === TOPICS_VERSION) return;
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) return;
+  try {
+    if (prop_('TOPICS_VERSION') === TOPICS_VERSION) return;
+    var t = readTable_(TOPICS);
+    var h = t.header, cTopic = h.indexOf('Topic'), cId = h.indexOf('Indonesian'), cOrder = h.indexOf('Order'), cActive = h.indexOf('Active');
+    var byName = {};
+    t.rows.forEach(function (r, i) { byName[cellText_(r[cTopic]).trim().toLowerCase()] = i; });
+    var untouched = OLD_TOPIC_ORDER.every(function (name, i) {
+      var at = byName[name.toLowerCase()];
+      return at !== undefined && Number(t.rows[at][cOrder]) === i + 1;
+    });
+    var maxOrder = t.rows.reduce(function (m, r) { return Math.max(m, Number(r[cOrder]) || 0); }, 0);
+    var added = [];
+    DEFAULT_TOPICS.forEach(function (d, i) {
+      var at = byName[d[0].toLowerCase()];
+      if (at === undefined) {
+        var row = h.map(function () { return ''; });
+        row[cTopic] = d[0]; row[cId] = d[1]; row[cActive] = 'TRUE'; row[cOrder] = untouched ? i + 1 : ++maxOrder;
+        added.push(row);
+        return;
+      }
+      var r = t.rows[at], id = cellText_(r[cId]).trim();
+      if (!id || (id.toLowerCase() === d[1].toLowerCase() && id !== d[1])) r[cId] = d[1];
+      if (untouched) r[cOrder] = i + 1;
+    });
+    if (t.rows.length) t.sheet.getRange(2, 1, t.rows.length, h.length).setValues(t.rows);
+    if (added.length) t.sheet.getRange(t.rows.length + 2, 1, added.length, h.length).setValues(added);
+    props_().setProperty('TOPICS_VERSION', TOPICS_VERSION);
+  } finally { lock.releaseLock(); }
+}
+
 // --------------------------------------------------------------------------- Idea approval
 
 /** Super Admins confirm ideas; the submitters' apps pick this up and show an approval notification. */
@@ -1168,7 +1346,7 @@ function onOpen() {
   SpreadsheetApp.getUi().createMenu('PUJAKARYA')
     .addItem('Set up tabs', 'menuSetUpTabs')
     .addItem('Set password for a user…', 'menuSetPassword')
-    .addItem('Add paydays and twin dates for a year…', 'menuAddRetailYear')
+    .addItem('Add a year of paydays, promos and national days…', 'menuAddRetailYear')
     .addSeparator()
     .addItem('Back up now', 'menuBackupNow')
     .addItem('Turn on daily backup (02:00)', 'menuEnableBackup')

@@ -87,13 +87,18 @@ object ResearchTools {
     private fun enc(s: String) = URLEncoder.encode(s.trim(), "UTF-8")
     private const val META = "https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=ID&media_type=all"
 
+    /** The Alat Riset shelf: tech and lifestyle checks first, then ads and search, then FMCG checks. */
     val shelf = listOf(
+        ResearchTool("Cek TKDN", "Check a phone, laptop or other tech product's local content (TKDN) certificate at Kemenperin",
+            "https://tkdn.kemenperin.go.id/"),
+        ResearchTool("Cek Sertifikat Postel", "Check that a phone or device is certified by SDPPI (Komdigi); new models often show up here before launch",
+            "https://sertifikasi.postel.go.id/"),
+        ResearchTool("Google Trends Indonesia", "What Indonesia is searching for right now", "https://trends.google.com/trending?geo=ID"),
         ResearchTool("Meta Ad Library", "Ads running now on Facebook and Instagram in Indonesia", META),
         ResearchTool("TikTok Top Ads", "Best-performing TikTok ads in Indonesia (Creative Center)",
             "https://ads.tiktok.com/business/creativecenter/inspiration/topads/pc/en?region=ID&period=30"),
-        ResearchTool("Google Trends Indonesia", "What Indonesia is searching for right now", "https://trends.google.com/trending?geo=ID"),
         ResearchTool("Cek BPOM", "Check that a food, drug or cosmetic is registered with BPOM", "https://cekbpom.pom.go.id/"),
-        ResearchTool("Halal check (BPJPH)", "Look up a producer's halal certificate", "https://bpjph.halal.go.id/cari/sertifikat"),
+        ResearchTool("Cek Sertifikat Halal", "Look up a producer's halal certificate (BPJPH)", "https://bpjph.halal.go.id/cari/sertifikat"),
     )
 
     /** Meta Ad Library search for a brand's ads in Indonesia. */
@@ -102,6 +107,27 @@ object ResearchTools {
     /** Google Trends interest over time in Indonesia, up to five terms side by side. */
     fun compareTrends(terms: List<String>) =
         "https://trends.google.com/trends/explore?geo=ID&q=" + terms.filter { it.isNotBlank() }.take(5).joinToString(",") { enc(it) }
+
+    private val TECH = Regex(
+        "\\b(tech|teknologi|gadgets?|smartphones?|ponsel|hp|handphone|laptops?|pc|komputer|computers?|elektronik|electronics?|" +
+            "telco|telekomunikasi|operator|seluler|internet|apps?|aplikasi|software|ai|cloud|devices?|perangkat|wearables?|" +
+            "gaming|games?|tablets?|tv|audio|kamera|cameras?|e-?commerce|fintech|super ?app)\\b",
+        RegexOption.IGNORE_CASE,
+    )
+    private val FMCG = Regex(
+        "\\b(fmcg|food|makanan|minuman|beverages?|drinks?|snacks?|kopi|coffee|teh|tea|susu|milk|skincare|kosmetik|cosmetics?|" +
+            "beauty|kecantikan|personal care|perawatan|obat|herbal|suplemen|supplements?|frozen|bumbu|mie|noodles?|" +
+            "restoran|restaurants?|kuliner|f&b|fnb)\\b",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /** A client whose Category reads like tech (phones, apps, telco, electronics): TKDN and Postel checks come first. */
+    fun isTech(category: String) = TECH.containsMatchIn(category)
+
+    /** A client whose Category reads like FMCG (food, drinks, skincare): BPOM and halal checks apply. */
+    fun isFmcg(category: String) = FMCG.containsMatchIn(category)
+
+    fun tool(name: String) = shelf.first { it.name == name }
 
     fun halal(producer: String) = "https://bpjph.halal.go.id/cari/sertifikat?produsen=${enc(producer)}"
 

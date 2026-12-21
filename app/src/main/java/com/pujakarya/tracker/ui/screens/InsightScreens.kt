@@ -102,7 +102,7 @@ fun InsightDetailScreen(
             return@FormPage
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (row["Confidence"].isNotBlank()) { Badge(t("{0} confidence", t(row["Confidence"]))); Spacer(Modifier.width(8.dp)) }
+            if (row["Confidence"].isNotBlank()) { Badge(t("{0} Confidence", t(row["Confidence"]))); Spacer(Modifier.width(8.dp)) }
             Text(listOf(row["Observed Date"], row.by, row["Submitted At"]).filter { it.isNotBlank() }.joinToString(" · "),
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
